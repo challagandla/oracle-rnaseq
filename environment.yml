@@ -1,0 +1,97 @@
+# ORACLE RNA-seq pipeline — conda environment
+# Build:  mamba env create -f environment.yml -n oracle-rnaseq
+name: oracle-rnaseq
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.11
+
+  # ----- Workflow & infra -----
+  - snakemake-minimal=8.*
+  - snakemake-wrapper-utils
+  - mamba
+  - graphviz
+  - jupyterlab
+  - ipykernel
+  - black
+  - ruff
+
+  # ----- Read QC -----
+  - fastqc=0.12.*
+  - fastp=0.23.*
+  - multiqc=1.25.*
+
+  # ----- Alignment -----
+  - star=2.7.*                       # primary aligner (splice-aware)
+  - hisat2=2.2.*                     # alternative aligner
+  - samtools=1.20.*
+
+  # ----- Post-alignment QC -----
+  - picard=3.*                       # MarkDuplicates, CollectRnaSeqMetrics
+  - rseqc=5.0.*                      # infer_experiment, geneBody_coverage, read_distribution
+  - qualimap=2.3.*                   # rnaseq module
+  - preseq=3.*                       # library complexity
+
+  # ----- Quantification -----
+  - subread=2.0.*                    # featureCounts
+  - salmon=1.10.*                    # transcript-level quant
+  - stringtie=2.2.*                  # novel transcript assembly
+  - gffcompare=0.12.*                # compare assembly to reference annotation
+  - gffread=0.12.*
+
+  # ----- Utilities -----
+  - bedtools=2.31.*
+  - bcftools=1.20.*
+  - htslib=1.20.*
+  - ucsc-bedclip
+  - ucsc-bedgraphtobigwig
+  - ucsc-gtftogenepred
+
+  # ----- Scientific Python -----
+  - numpy=1.26.*
+  - scipy=1.13.*
+  - pandas=2.2.*
+  - pyarrow
+  - h5py
+  - scikit-learn=1.5.*
+  - statsmodels
+  - matplotlib=3.9.*
+  - seaborn=0.13.*
+
+  # ----- R + Bioconductor (R-side packages) -----
+  - r-base=4.4.*
+  - r-renv
+  - r-optparse                       # CLI parser for deseq2_pipeline.R
+  - r-yaml                           # explicit; loaded by the R script
+  - r-here
+  - deeptools=3.5.*                  # bamCoverage (replaces homebrew awk-bigwig)
+  - bioconductor-enrichplot          # emapplot, pairwise_termsim, network plots
+  - bioconductor-sva                 # optional surrogate variable analysis
+  - bioconductor-vsn                 # meanSdPlot for normalisation diagnostics
+  - r-tidyverse
+  - r-here
+  - r-cowplot
+  - r-ggrepel
+  - r-rcolorbrewer
+  - r-pheatmap
+  - r-circlize
+  - r-eulerr
+  - bioconductor-deseq2
+  - bioconductor-tximport
+  - bioconductor-tximeta
+  - bioconductor-apeglm
+  - bioconductor-ashr
+  - bioconductor-complexheatmap
+  - bioconductor-enhancedvolcano
+  - bioconductor-clusterprofiler
+  - bioconductor-fgsea
+  - bioconductor-pathview
+  - bioconductor-org.hs.eg.db
+  - bioconductor-org.mm.eg.db
+  - bioconductor-org.rn.eg.db
+  - bioconductor-annotationdbi
+  - bioconductor-biomart
+  - bioconductor-edger
+  - bioconductor-limma

@@ -1,0 +1,19 @@
+{
+  "python.defaultInterpreterPath": "${env:CONDA_PREFIX}/envs/oracle-rnaseq/bin/python",
+  "[python]": {
+    "editor.defaultFormatter": "ms-python.black-formatter",
+    "editor.formatOnSave": true
+  },
+  "files.associations": {
+    "*.smk": "snakemake",
+    "Snakefile": "snakemake"
+  },
+  "r.rterm.windows": "${env:CONDA_PREFIX}\\envs\\oracle-rnaseq\\bin\\R.exe",
+  "r.rterm.linux":   "${env:CONDA_PREFIX}/envs/oracle-rnaseq/bin/R",
+  "r.rterm.osx":     "${env:CONDA_PREFIX}/envs/oracle-rnaseq/bin/R",
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.snakemake": true,
+    "**/renv/library": true
+  }
+}

@@ -1,0 +1,91 @@
+# ORACLE RNA-seq pipeline — main Snakefile
+# Run:
+#   snakemake -n --configfile config/config.yaml            # dry run / DAG
+#   snakemake --cores 32 --configfile config/config.yaml    # full pipeline
+
+import os
+import yaml
+import pandas as pd
+from pathlib import Path
+
+configfile: "config/config.yaml"
+
+# ---------- Species lookup ----------
+with open(config["species_yaml"]) as fh:
+    SPECIES_CFG = yaml.safe_load(fh)
+SPECIES = config["species"]
+REF = SPECIES_CFG[SPECIES]
+
+# ---------- Sample sheet ----------
+# Skip comment lines starting with '#'.
+SAMPLES = pd.read_csv(
+    config["samples_tsv"], sep="\t", dtype=str, comment="#"
+).set_index("sample_id", drop=False)
+SAMPLE_IDS = SAMPLES["sample_id"].tolist()
+
+RESULTS = Path(config["results_dir"])
+
+# ---------- Convenience accessors ----------
+def fastq_r1(wc): return SAMPLES.loc[wc.sample, "fastq_r1"]
+def fastq_r2(wc): return SAMPLES.loc[wc.sample, "fastq_r2"]
+
+# ---------- Wildcard constraints ----------
+wildcard_constraints:
+    sample = r"[A-Za-z0-9_]+"
+
+# ---------- Includes ----------
+include: "rules/01_qc_raw.smk"
+include: "rules/02_align_star.smk"
+include: "rules/03_post_align_qc.smk"
+include: "rules/04_quant_featurecounts.smk"
+include: "rules/05_quant_salmon.smk"
+include: "rules/06_stringtie.smk"
+include: "rules/07_export_for_r.smk"
+include: "rules/08_multiqc.smk"
+include: "rules/09_run_r.smk"
+
+# ---------- Top-level target ----------
+rule all:
+    input:
+        expand(RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam", sample=SAMPLE_IDS),
+        expand(RESULTS / "counts/{sample}.featureCounts.txt", sample=SAMPLE_IDS),
+        expand(RESULTS / "salmon/{sample}/quant.sf", sample=SAMPLE_IDS),
+        expand(RESULTS / "stringtie/{sample}/transcripts.gtf", sample=SAMPLE_IDS),
+        RESULTS / "stringtie/merged.gtf",
+        RESULTS / "r_inputs/counts.tsv",
+        RESULTS / "r_inputs/metadata.tsv",
+        RESULTS / "r_inputs/tx2gene.tsv",
+        RESULTS / "multiqc/multiqc_report.html",
+        RESULTS / "r_outputs/.done",
+        expand(RESULTS / "tracks/{sample}.bw", sample=SAMPLE_IDS)
+
+# ---------- Convenience phony targets (multi-line form for Snakemake 8) ----------
+rule qc_raw:
+    input:
+        expand(RESULTS / "qc/fastqc_raw/{sample}_R1_fastqc.html", sample=SAMPLE_IDS)
+
+rule align_star:
+    input:
+        expand(RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam", sample=SAMPLE_IDS)
+
+rule quant:
+    input:
+        expand(RESULTS / "counts/{sample}.featureCounts.txt", sample=SAMPLE_IDS)
+
+rule novel_transcripts:
+    input:
+        RESULTS / "stringtie/merged.gtf"
+
+rule export_for_r:
+    input:
+        RESULTS / "r_inputs/counts.tsv",
+        RESULTS / "r_inputs/metadata.tsv"
+
+rule run_r:
+    input:
+        RESULTS / "r_outputs/.done",
+        expand(RESULTS / "tracks/{sample}.bw", sample=SAMPLE_IDS)
+
+rule multiqc:
+    input:
+        RESULTS / "multiqc/multiqc_report.html"

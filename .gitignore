@@ -1,0 +1,68 @@
+# Python / VS Code
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.ipynb_checkpoints/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Conda
+.conda/
+
+# Snakemake state
+.snakemake/
+results/
+.snakemake.log
+
+# R session / cache / renv library (lockfile IS committed; library is not)
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+renv/library/
+renv/local/
+renv/lock/
+renv/staging/
+renv/python/
+
+# Raw / derived bioinformatics outputs — never commit
+*.fastq
+*.fastq.gz
+*.bam
+*.bai
+*.cram
+*.sam
+*.bigWig
+*.bw
+*.bedgraph
+*.bdg
+*.h5
+*.pt
+*.npy
+*.npz
+*.pkl
+*.gtf.gz
+data/
+resources/
+references/
+fasta/
+fastq/
+
+# Office locks / temp
+~$*
+.~lock.*#
+*.tmp
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log

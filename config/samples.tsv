@@ -1,0 +1,17 @@
+# Sample sheet — TEMPLATE. Replace every row with your real samples.
+# REQUIRED columns: sample_id, fastq_r1, fastq_r2
+# OPTIONAL columns: any number of metadata columns (e.g. condition, treatment,
+#   timepoint, genotype, sex, batch, library_prep, donor). The R script reads
+#   ALL columns and uses whichever you reference in the design formula and
+#   the comparisons block of config.yaml.
+# Conventions:
+#   - sample_id must be unique and contain only [A-Za-z0-9_]
+#   - condition values are arbitrary strings; pick whatever is meaningful
+#   - leave any optional column blank ("") if not relevant
+sample_id	condition	timepoint	replicate	batch	sex	fastq_r1	fastq_r2	notes
+CtrlY_T1_R1	CtrlY	T1	1	A	F	data/fastq/CtrlY_T1_R1_R1.fastq.gz	data/fastq/CtrlY_T1_R1_R2.fastq.gz	"control example"
+CtrlY_T1_R2	CtrlY	T1	2	A	F	data/fastq/CtrlY_T1_R2_R1.fastq.gz	data/fastq/CtrlY_T1_R2_R2.fastq.gz	""
+CtrlY_T1_R3	CtrlY	T1	3	B	M	data/fastq/CtrlY_T1_R3_R1.fastq.gz	data/fastq/CtrlY_T1_R3_R2.fastq.gz	""
+TrtX_T1_R1	TrtX	T1	1	A	F	data/fastq/TrtX_T1_R1_R1.fastq.gz	data/fastq/TrtX_T1_R1_R2.fastq.gz	"treatment example"
+TrtX_T1_R2	TrtX	T1	2	A	M	data/fastq/TrtX_T1_R2_R1.fastq.gz	data/fastq/TrtX_T1_R2_R2.fastq.gz	""
+TrtX_T1_R3	TrtX	T1	3	B	F	data/fastq/TrtX_T1_R3_R1.fastq.gz	data/fastq/TrtX_T1_R3_R2.fastq.gz	""

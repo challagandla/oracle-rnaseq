@@ -1,0 +1,13 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "ms-python.black-formatter",
+    "charliermarsh.ruff",
+    "ms-toolsai.jupyter",
+    "snakemake.snakemake-lang",
+    "tfehlmann.snakefmt",
+    "redhat.vscode-yaml",
+    "REditorSupport.r"
+  ]
+}

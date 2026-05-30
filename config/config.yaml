@@ -1,0 +1,160 @@
+# ORACLE RNA-seq pipeline configuration.
+# The experimental design, batch effect, and group naming are ALL driven by
+# `config/samples.tsv` plus the `de:` block below. Edit those, not the rules.
+
+# ---------- I/O ----------
+samples_tsv:  config/samples.tsv
+species_yaml: config/species.yaml
+results_dir:  "results"
+
+# ---------- Species (key into species.yaml) ----------
+species: "mouse"                            # human | mouse | rat (add more in species.yaml)
+
+# ---------- Threads ----------
+threads:
+  fastqc: 4
+  fastp: 8
+  star: 24
+  samtools: 8
+  picard: 4
+  featurecounts: 12
+  salmon: 12
+  stringtie: 8
+  rseqc: 4
+  qualimap: 8
+
+# ---------- Read QC ----------
+fastp:
+  quality_cutoff: 20
+  length_required: 36
+  adapter_sequence: "AGATCGGAAGAGC"
+  adapter_sequence_r2: "AGATCGGAAGAGC"
+
+# ---------- Aligner ----------
+aligner: "star"                             # star | hisat2
+
+star:
+  twopass_mode: "Basic"                     # Basic | None
+  outFilterType: "BySJout"
+  outFilterMultimapNmax: 20
+  alignSJoverhangMin: 8
+  alignSJDBoverhangMin: 1
+  alignIntronMin: 20
+  alignIntronMax: 1000000
+  alignMatesGapMax: 1000000
+  outSAMstrandField: "intronMotif"
+  outSAMtype: "BAM SortedByCoordinate"
+  outSAMunmapped: "Within"
+  chimSegmentMin: 12                        # set 0 to disable chimeric/fusion output
+  chimOutType: "WithinBAM SoftClip"
+  limitBAMsortRAM: 60000000000
+
+# ---------- Strandedness ----------
+# "auto" infers per-sample via RSeQC infer_experiment.py.
+# Override globally: "unstranded" | "forward" | "reverse"
+strandedness: "auto"
+
+# ---------- featureCounts ----------
+featurecounts:
+  feature_type: "exon"
+  attribute: "gene_id"
+  paired: true
+  primary_only: true
+  min_overlap: 1
+  fraction_overlap: 0
+  count_chimeric: false
+
+# ---------- Salmon (transcript-level, optional) ----------
+salmon:
+  libtype: "A"
+  num_bootstraps: 30
+  gc_bias: true
+  seq_bias: true
+
+# ---------- StringTie (novel transcript discovery) ----------
+stringtie:
+  min_isoform_abundance: 0.01
+  min_transcript_length: 200
+  min_anchor_length: 10
+  min_junction_coverage: 1
+  conservative: false
+
+# ============================================================================
+# Differential-expression configuration (consumed by R/deseq2_pipeline.R)
+# ============================================================================
+de:
+  # --- DESeq2 design (metadata-driven) ---
+  # Reference the columns of samples.tsv. Examples:
+  #   "~ condition"                       # one-factor
+  #   "~ batch + condition"               # batch-corrected
+  #   "~ batch + timepoint + condition"   # multi-factor
+  #   "~ sex + condition + condition:sex" # with interaction
+  # All variables must exist as columns in samples.tsv.
+  design_formula: "~ condition"
+
+  # Reference level for the primary factor (last term in design formula).
+  # If null, R uses alphabetical first level. Set explicitly when you have
+  # an obvious control (e.g. "CtrlY" or "WT").
+  reference_level: "CtrlY"
+
+  # Optional batch-effect column to inspect/visualise/correct.
+  # null = none; otherwise the column name in samples.tsv.
+  # When set, PCA and sample-distance plots are coloured by both
+  # `condition` and this column to expose unmodelled batch effects.
+  batch_column: "batch"
+
+  # Optional sva analysis to detect unmodelled batch / surrogate variables.
+  # If true and sva is installed, the R script reports + plots SVs and adds
+  # the most-significant SV to the design as `SV1 + SV2 + ...`.
+  use_sva: false
+
+  # If true, R script imports counts from results/salmon/*/quant.sf via tximport
+  # (uses the tx2gene file from r_inputs/). Default false → use featureCounts.
+  use_salmon: false
+
+  # Comparisons (contrasts). Each entry produces one results table + volcano
+  # + heatmap + GO/KEGG/GSEA bundle. `factor` defaults to the last term in
+  # design_formula. Use `numerator`/`denominator` to set direction.
+  # Add as many as you need.
+  comparisons:
+    - name:        "TrtX_vs_CtrlY"
+      factor:      "condition"
+      numerator:   "TrtX"
+      denominator: "CtrlY"
+    # Example multi-timepoint comparisons (uncomment, edit to your factor names):
+    # - name:        "TrtX_T2_vs_CtrlY_T2"
+    #   factor:      "condition"
+    #   numerator:   "TrtX_T2"
+    #   denominator: "CtrlY_T2"
+
+  # --- Thresholds (single source of truth across volcano, heatmap, GO, KEGG) ---
+  padj_cutoff: 0.05
+  lfc_cutoff:  1.0                           # log2; 1 → 2-fold
+  pvalue_cutoff_volcano: 0.05                # apply on `padj` (not raw p)
+
+  # --- Pre-filtering ---
+  # Keep genes with >= min_count reads in at least min_samples samples.
+  # min_samples="auto" → smallest group size; else integer.
+  prefilter_min_count: 10
+  prefilter_min_samples: "auto"
+
+  # --- LFC shrinkage ---
+  # apeglm needs `coef=` (single coefficient), ashr works with arbitrary
+  # contrasts. Default ashr because the comparisons block above supports
+  # arbitrary contrasts.
+  shrink_method: "ashr"                      # apeglm | ashr | normal
+
+  # --- VST blinding ---
+  vst_blind_qc:  true                        # PCA / sample-distance: blind=TRUE
+  vst_blind_viz: false                       # DE heatmaps: blind=FALSE
+
+# ---------- Enrichment ----------
+enrichment:
+  go_pvalue:   0.05
+  go_qvalue:   0.2
+  go_ontology: ["BP", "MF", "CC"]            # run each separately
+  kegg_pvalue: 0.05
+  kegg_qvalue: 0.2
+  gsea_pvalue: 0.05
+  show_n_terms: 20
+  run_up_down_separately: true               # do GO/KEGG on up and down sets too

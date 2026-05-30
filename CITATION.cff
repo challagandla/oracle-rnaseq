@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+title: "ORACLE RNA-seq pipeline"
+message: "If you use this pipeline, please cite as below."
+type: software
+authors:
+  - given-names: Anil
+    family-names: Challagandla
+    email: challagandla.anil@gmail.com
+repository-code: ""
+abstract: >-
+  Snakemake + R workflow for RNA-seq processing — FastQC + fastp QC,
+  STAR splice-aware alignment, RSeQC/Qualimap/Picard QC, featureCounts and
+  Salmon quantification, StringTie novel-transcript discovery, and a DESeq2
+  + lfcShrink + GO/KEGG/GSEA downstream analysis driven entirely by a
+  user-provided sample sheet and design formula. Supports human, mouse, rat.
+keywords:
+  - RNA-seq
+  - Snakemake
+  - STAR
+  - DESeq2
+  - GSEA
+  - splice-aware alignment
+  - novel transcripts
+license: MIT
+version: 0.1.0
+date-released: 2026-05-30

@@ -1,0 +1,131 @@
+# Stage 03 — Post-alignment QC: dedup, strandedness, gene-body coverage,
+# library complexity, RNA-specific metrics. All outputs feed MultiQC.
+
+rule picard_mark_duplicates:
+    input:  bam = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam"
+    output:
+        bam = RESULTS / "bam/{sample}.markdup.bam",
+        metrics = RESULTS / "qc/picard/{sample}.markdup.metrics.txt"
+    threads: config["threads"]["picard"]
+    log: RESULTS / "logs/picard_markdup/{sample}.log"
+    shell:
+        r"""
+        picard MarkDuplicates \
+            I={input.bam} O={output.bam} M={output.metrics} \
+            REMOVE_DUPLICATES=false \
+            VALIDATION_STRINGENCY=LENIENT 2> {log}
+        samtools index -@ {threads} {output.bam}
+        """
+
+rule rseqc_infer_experiment:
+    """Auto-detect strandedness. Output parsed by `infer_strandedness.py`."""
+    input:
+        bam = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam",
+        bed = REF["bed12"]
+    output: RESULTS / "qc/rseqc/{sample}.infer_experiment.txt"
+    log: RESULTS / "logs/rseqc_infer/{sample}.log"
+    shell:
+        r"""
+        infer_experiment.py -i {input.bam} -r {input.bed} > {output} 2> {log}
+        """
+
+rule strandedness_summary:
+    """Aggregate per-sample strandedness calls into one TSV consumed by featureCounts/Salmon."""
+    input:
+        per_sample = expand(RESULTS / "qc/rseqc/{sample}.infer_experiment.txt", sample=SAMPLE_IDS)
+    output:
+        tsv = RESULTS / "qc/strandedness.tsv"
+    params:
+        override = config["strandedness"]
+    log: RESULTS / "logs/strandedness/summary.log"
+    script: "../scripts/infer_strandedness.py"
+
+rule rseqc_gene_body:
+    input:
+        bam = RESULTS / "bam/{sample}.markdup.bam",
+        bed = REF.get("rseqc_housekeeping_bed", REF["bed12"])
+    output:
+        txt = RESULTS / "qc/rseqc/{sample}.geneBodyCoverage.txt",
+        pdf = RESULTS / "qc/rseqc/{sample}.geneBodyCoverage.curves.pdf"
+    params:
+        prefix = lambda wc: str(RESULTS / f"qc/rseqc/{wc.sample}")
+    log: RESULTS / "logs/rseqc_gbc/{sample}.log"
+    shell:
+        r"""
+        geneBody_coverage.py -i {input.bam} -r {input.bed} -o {params.prefix} 2> {log}
+        """
+
+rule rseqc_read_distribution:
+    input:
+        bam = RESULTS / "bam/{sample}.markdup.bam",
+        bed = REF["bed12"]
+    output: RESULTS / "qc/rseqc/{sample}.read_distribution.txt"
+    log: RESULTS / "logs/rseqc_rd/{sample}.log"
+    shell: "read_distribution.py -i {input.bam} -r {input.bed} > {output} 2> {log}"
+
+rule make_refflat:
+    """Build a Picard-compatible refFlat from the species GTF (one-shot per run)."""
+    input:
+        gtf = REF["gtf"]
+    output:
+        refflat = REF.get("refflat", str(RESULTS / "refs" / "refFlat.txt"))
+    log: RESULTS / "logs/make_refflat/refflat.log"
+    shell:
+        r"""
+        mkdir -p $(dirname {output.refflat})
+        gtfToGenePred -genePredExt {input.gtf} /tmp/__refflat.gp 2> {log}
+        awk 'BEGIN{{OFS="\t"}} {{print $12,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10}}' \
+            /tmp/__refflat.gp > {output.refflat} 2>> {log}
+        rm -f /tmp/__refflat.gp
+        """
+
+rule picard_rnaseq_metrics:
+    input:
+        bam = RESULTS / "bam/{sample}.markdup.bam",
+        refflat = REF.get("refflat", str(RESULTS / "refs" / "refFlat.txt"))
+    output: RESULTS / "qc/picard/{sample}.rnaseq_metrics.txt"
+    threads: config["threads"]["picard"]
+    log: RESULTS / "logs/picard_rnaseq/{sample}.log"
+    shell:
+        r"""
+        picard CollectRnaSeqMetrics \
+            I={input.bam} O={output} \
+            REF_FLAT={input.refflat} \
+            STRAND=NONE \
+            VALIDATION_STRINGENCY=LENIENT 2> {log}
+        """
+
+rule qualimap_rnaseq:
+    input:
+        bam = RESULTS / "bam/{sample}.markdup.bam",
+        gtf = REF["gtf"]
+    output: RESULTS / "qc/qualimap/{sample}/qualimapReport.html"
+    params: outdir = lambda wc: str(RESULTS / f"qc/qualimap/{wc.sample}")
+    threads: config["threads"]["qualimap"]
+    log: RESULTS / "logs/qualimap/{sample}.log"
+    shell:
+        r"""
+        qualimap rnaseq -bam {input.bam} -gtf {input.gtf} \
+            -outdir {params.outdir} -outfile {wildcards.sample} \
+            -pe --java-mem-size=8G 2> {log}
+        """
+
+rule samtools_flagstat:
+    input:  bam = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam"
+    output: RESULTS / "qc/flagstat/{sample}.flagstat.txt"
+    threads: 4
+    shell: "samtools flagstat -@ {threads} {input.bam} > {output}"
+
+
+rule preseq_complexity:
+    """Library-complexity curve. Saturated curves = adequate sequencing depth."""
+    input:
+        bam = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam"
+    output:
+        lc = RESULTS / "qc/preseq/{sample}.lc_extrap.txt"
+    log: RESULTS / "logs/preseq/{sample}.log"
+    shell:
+        r"""
+        preseq lc_extrap -B {input.bam} -o {output.lc} 2> {log} || \
+            echo "preseq lc_extrap failed (likely too few reads)" > {output.lc}
+        """
