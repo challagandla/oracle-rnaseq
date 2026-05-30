@@ -1,6 +1,34 @@
 # Stage 03 — Post-alignment QC: dedup, strandedness, gene-body coverage,
 # library complexity, RNA-specific metrics. All outputs feed MultiQC.
 
+import csv
+
+
+def _picard_strand_flag(wildcards):
+    """Return Picard CollectRnaSeqMetrics STRAND value from RSeQC inference.
+
+    RSeQC labels are mapped to the Picard enum used by CollectRnaSeqMetrics.
+    The common dUTP/TruSeq stranded case is featureCounts -s 2 and Picard
+    SECOND_READ_TRANSCRIPTION_STRAND.
+    """
+    mapping = {
+        "unstranded": "NONE",
+        "forward": "FIRST_READ_TRANSCRIPTION_STRAND",
+        "reverse": "SECOND_READ_TRANSCRIPTION_STRAND",
+    }
+    override = config.get("strandedness", "auto")
+    if override != "auto":
+        return mapping[override]
+    path = RESULTS / "qc/strandedness.tsv"
+    if not path.exists():
+        return "NONE"
+    with open(path) as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            if row["sample_id"] == wildcards.sample:
+                return mapping.get(row["strandedness"], "NONE")
+    return "NONE"
+
+
 rule picard_mark_duplicates:
     input:  bam = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam"
     output:
@@ -30,7 +58,7 @@ rule rseqc_infer_experiment:
         """
 
 rule strandedness_summary:
-    """Aggregate per-sample strandedness calls into one TSV consumed by featureCounts/Salmon."""
+    """Aggregate per-sample strandedness calls into one TSV consumed by featureCounts/Salmon/Picard."""
     input:
         per_sample = expand(RESULTS / "qc/rseqc/{sample}.infer_experiment.txt", sample=SAMPLE_IDS)
     output:
@@ -82,8 +110,11 @@ rule make_refflat:
 rule picard_rnaseq_metrics:
     input:
         bam = RESULTS / "bam/{sample}.markdup.bam",
-        refflat = REF.get("refflat", str(RESULTS / "refs" / "refFlat.txt"))
+        refflat = REF.get("refflat", str(RESULTS / "refs" / "refFlat.txt")),
+        strand_summary = RESULTS / "qc/strandedness.tsv"
     output: RESULTS / "qc/picard/{sample}.rnaseq_metrics.txt"
+    params:
+        strand = _picard_strand_flag
     threads: config["threads"]["picard"]
     log: RESULTS / "logs/picard_rnaseq/{sample}.log"
     shell:
@@ -91,7 +122,7 @@ rule picard_rnaseq_metrics:
         picard CollectRnaSeqMetrics \
             I={input.bam} O={output} \
             REF_FLAT={input.refflat} \
-            STRAND=NONE \
+            STRAND={params.strand} \
             VALIDATION_STRINGENCY=LENIENT 2> {log}
         """
 
@@ -115,7 +146,6 @@ rule samtools_flagstat:
     output: RESULTS / "qc/flagstat/{sample}.flagstat.txt"
     threads: 4
     shell: "samtools flagstat -@ {threads} {input.bam} > {output}"
-
 
 rule preseq_complexity:
     """Library-complexity curve. Saturated curves = adequate sequencing depth."""

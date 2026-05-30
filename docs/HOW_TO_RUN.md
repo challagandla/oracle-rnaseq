@@ -22,7 +22,7 @@ salmon index -t resources/mouse/gentrome.fa -d resources/mouse/decoys.txt -i res
 gtfToGenePred resources/mouse/gencode.vM34.primary_assembly.annotation.gtf /tmp/m.gp
 genePredToBed /tmp/m.gp resources/mouse/gencode.vM34.annotation.bed12
 
-# refFlat for Picard CollectRnaSeqMetrics (optional):
+# refFlat for Picard CollectRnaSeqMetrics:
 gtfToGenePred -genePredExt resources/mouse/gencode.vM34.primary_assembly.annotation.gtf /tmp/m.refflat
 awk '{print $12"\t"$0}' /tmp/m.refflat | cut -f1-11 > resources/mouse/gencode.vM34.refFlat.txt
 
@@ -37,7 +37,7 @@ Update `config/species.yaml` with these paths.
 
 Edit `config/samples.tsv`. Add one row per sample. Required columns:
 `sample_id`, `fastq_r1`, `fastq_r2`. Add any metadata columns you want to use
-in the design (`condition`, `batch`, `timepoint`, `sex`, …).
+in the design (`condition`, `batch`, `timepoint`, `sex`, ...).
 
 ## 3. Choose your design and comparisons
 
@@ -47,6 +47,7 @@ Edit `config/config.yaml`:
 - `de.reference_level:` — the level treated as denominator
 - `de.batch_column:` — column to inspect in QC plots
 - `de.comparisons:` — list of `{name, factor, numerator, denominator}`
+- `enrichment.gene_id_type:` — `ENSEMBL` for `featurecounts.attribute: gene_id`, `SYMBOL` for `gene_name`
 
 ## 4. Install + run
 
@@ -54,12 +55,13 @@ Edit `config/config.yaml`:
 bash setup_env.sh
 mamba activate oracle-rnaseq
 
-snakemake -n --configfile config/config.yaml          # dry run
-snakemake --cores 32 --configfile config/config.yaml  # full pipeline
+snakemake -s workflow/Snakefile -n --configfile config/config.yaml          # dry run
+snakemake -s workflow/Snakefile --cores 32 --configfile config/config.yaml --use-conda
 ```
 
 Outputs:
 - `results/multiqc/multiqc_report.html` — aggregate QC
 - `results/r_outputs/*.csv` — DE tables, enrichment, summary
 - `results/r_outputs/Volcano_*.png`, `Heatmap_*.png`, `QC_*.png`, etc.
+- `results/stringtie/gffcompare.*` — novel transcript annotation summary
 - `results/r_outputs/sessionInfo.txt` — reproducibility log

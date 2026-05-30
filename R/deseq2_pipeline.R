@@ -19,31 +19,41 @@ opt_list <- list(
   make_option("--outdir",   type = "character", help = "output directory")
 )
 opt <- parse_args(OptionParser(option_list = opt_list))
-cfg <- yaml::read_yaml(opt$config)
+
+# Resolve every important path BEFORE setwd(). This avoids helper/config lookup
+# failures when Snakemake passes relative paths and the script changes into
+# results/r_outputs.
+config_path <- normalizePath(opt$config, mustWork = TRUE)
+counts_path <- normalizePath(opt$counts, mustWork = TRUE)
+metadata_path <- normalizePath(opt$metadata, mustWork = TRUE)
+tx2gene_path <- if (!is.null(opt$tx2gene)) normalizePath(opt$tx2gene, mustWork = FALSE) else NULL
+repo_root <- normalizePath(file.path(dirname(config_path), ".."), mustWork = TRUE)
+helpers_dir <- file.path(repo_root, "R", "helpers")
+species_yaml_path <- file.path(repo_root, "config", "species.yaml")
+
+cfg <- yaml::read_yaml(config_path)
 dir.create(opt$outdir, recursive = TRUE, showWarnings = FALSE)
 setwd(opt$outdir)
 set.seed(1)
 
 # ---- Helpers ----
-here_helpers <- file.path(dirname(opt$config), "..", "R", "helpers")
-if (!dir.exists(here_helpers)) here_helpers <- file.path(dirname(opt$config), "R", "helpers")
-source(file.path(here_helpers, "00_pkg_mgmt.R"))
-source(file.path(here_helpers, "01_qc_plots.R"))
-source(file.path(here_helpers, "02_de_helpers.R"))
-source(file.path(here_helpers, "03_enrichment.R"))
-source(file.path(here_helpers, "04_species_config.R"))
+source(file.path(helpers_dir, "00_pkg_mgmt.R"))
+source(file.path(helpers_dir, "01_qc_plots.R"))
+source(file.path(helpers_dir, "02_de_helpers.R"))
+source(file.path(helpers_dir, "03_enrichment.R"))
+source(file.path(helpers_dir, "04_species_config.R"))
 load_pkgs()
 
 # ---- Species ----
 species_cfg <- get_species_config(
-  species_yaml_path = file.path(dirname(opt$config), "species.yaml"),
+  species_yaml_path = species_yaml_path,
   species_key = cfg$species
 )
 cat("Species:", species_cfg$species, " | OrgDb:", species_cfg$orgdb_name,
     " | KEGG:", species_cfg$kegg_org, "\n")
 
 # ---- Load metadata ----
-metadata <- read.table(opt$metadata, header = TRUE, sep = "\t", check.names = FALSE,
+metadata <- read.table(metadata_path, header = TRUE, sep = "\t", check.names = FALSE,
                        stringsAsFactors = FALSE)
 stopifnot("sample_id" %in% colnames(metadata))
 rownames(metadata) <- metadata$sample_id
@@ -52,13 +62,13 @@ rownames(metadata) <- metadata$sample_id
 # Default: featureCounts gene-level table. If `de.use_salmon: true` in config
 # AND --tx2gene is supplied AND Salmon quant directories exist, use tximport.
 counts <- NULL
-if (isTRUE(cfg$de$use_salmon) && !is.null(opt$tx2gene) && file.exists(opt$tx2gene)) {
+if (isTRUE(cfg$de$use_salmon) && !is.null(tx2gene_path) && file.exists(tx2gene_path)) {
   if (requireNamespace("tximport", quietly = TRUE)) {
     library(tximport)
-    salmon_dir <- file.path(dirname(opt$counts), "..", "salmon")
+    salmon_dir <- file.path(dirname(counts_path), "..", "salmon")
     quant_files <- file.path(salmon_dir, metadata$sample_id, "quant.sf")
     if (all(file.exists(quant_files))) {
-      tx2gene <- read.table(opt$tx2gene, header = FALSE, sep = "\t",
+      tx2gene <- read.table(tx2gene_path, header = FALSE, sep = "\t",
                             col.names = c("TXNAME", "GENEID"))
       txi <- tximport(quant_files, type = "salmon", tx2gene = tx2gene)
       counts <- round(txi$counts)
@@ -69,7 +79,7 @@ if (isTRUE(cfg$de$use_salmon) && !is.null(opt$tx2gene) && file.exists(opt$tx2gen
   }
 }
 if (is.null(counts)) {
-  counts <- read.table(opt$counts, header = TRUE, sep = "\t",
+  counts <- read.table(counts_path, header = TRUE, sep = "\t",
                        row.names = 1, check.names = FALSE)
   cat("Loaded counts from featureCounts table.\n")
 }
@@ -167,6 +177,11 @@ if (isTRUE(de$use_sva) && requireNamespace("sva", quietly = TRUE)) {
   }
 }
 
+# ---- Enrichment ID configuration ----
+enrichment_cfg <- cfg$enrichment
+id_type <- enrichment_cfg$gene_id_type %||% "ENSEMBL"
+strip_versions <- isTRUE(enrichment_cfg$strip_ensembl_version)
+
 # ---- Iterate comparisons ----
 shr <- de$shrink_method %||% "ashr"
 all_sig <- list()
@@ -175,7 +190,7 @@ summary_rows <- list()
 for (comp in de$comparisons) {
   if (is.null(comp$factor)) comp$factor <- primary_factor
   cn <- comp$name
-  cat("\n=== Comparison:", cn, " ===\n")
+  cat("\n=== Comparison:", cn, "===\n")
   res <- extract_contrast(dds, comp, shrink_method = shr)
   write.csv(as.data.frame(res), paste0("DE_", cn, ".csv"))
   sig <- degs_for_heatmap(res,
@@ -197,25 +212,32 @@ for (comp in de$comparisons) {
                          comparison_name = cn,
                          outfile = paste0("Heatmap_", cn, ".png"))
 
-  # Enrichment
+  # Enrichment: map the actual count-table identifiers using cfg$enrichment$gene_id_type.
   go  <- run_go(sig, species_cfg, ont = "BP",
-                p = cfg$enrichment$go_pvalue, q = cfg$enrichment$go_qvalue,
+                from_type = id_type, strip_version = strip_versions,
+                p = enrichment_cfg$go_pvalue, q = enrichment_cfg$go_qvalue,
                 out_prefix = cn)
   kk  <- run_kegg(sig, species_cfg,
-                  p = cfg$enrichment$kegg_pvalue, q = cfg$enrichment$kegg_qvalue,
+                  from_type = id_type, strip_version = strip_versions,
+                  p = enrichment_cfg$kegg_pvalue, q = enrichment_cfg$kegg_qvalue,
                   out_prefix = cn)
   gs  <- run_gsea(res, species_cfg,
-                  p = cfg$enrichment$gsea_pvalue, out_prefix = cn)
+                  from_type = id_type, strip_version = strip_versions,
+                  p = enrichment_cfg$gsea_pvalue, out_prefix = cn)
 
   up_set   <- rownames(res)[which(!is.na(res$padj) & res$padj < de$padj_cutoff &
                                   res$log2FoldChange >  de$lfc_cutoff)]
   down_set <- rownames(res)[which(!is.na(res$padj) & res$padj < de$padj_cutoff &
                                   res$log2FoldChange < -de$lfc_cutoff)]
-  if (isTRUE(cfg$enrichment$run_up_down_separately)) {
-    run_go(up_set,   species_cfg, ont = "BP", out_prefix = paste0(cn, "_up"))
-    run_go(down_set, species_cfg, ont = "BP", out_prefix = paste0(cn, "_down"))
-    run_kegg(up_set,   species_cfg, out_prefix = paste0(cn, "_up"))
-    run_kegg(down_set, species_cfg, out_prefix = paste0(cn, "_down"))
+  if (isTRUE(enrichment_cfg$run_up_down_separately)) {
+    run_go(up_set,   species_cfg, ont = "BP", from_type = id_type,
+           strip_version = strip_versions, out_prefix = paste0(cn, "_up"))
+    run_go(down_set, species_cfg, ont = "BP", from_type = id_type,
+           strip_version = strip_versions, out_prefix = paste0(cn, "_down"))
+    run_kegg(up_set,   species_cfg, from_type = id_type,
+             strip_version = strip_versions, out_prefix = paste0(cn, "_up"))
+    run_kegg(down_set, species_cfg, from_type = id_type,
+             strip_version = strip_versions, out_prefix = paste0(cn, "_down"))
   }
 
   summary_rows[[cn]] <- data.frame(

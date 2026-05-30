@@ -19,9 +19,17 @@ $SOLVER env export -n "${ENV_NAME}" --no-builds > environment.lock.yml
 
 cat <<'EOM'
 
-==> Conda env ready. Initialise R packages with:
+==> Conda environment ready.
 
-    Rscript -e "if (!requireNamespace('renv', quietly=TRUE)) install.packages('renv'); renv::init(bare=TRUE); renv::snapshot()"
+Activate with:
+    mamba activate oracle-rnaseq
+or:
+    micromamba activate oracle-rnaseq
 
-Then activate with: mamba activate oracle-rnaseq
+R/Bioconductor packages are installed from environment.yml; no separate renv
+restore step is required unless you intentionally add a project renv.lock.
+
+Run from the repository root:
+    snakemake -s workflow/Snakefile -n --configfile config/config.yaml
+    snakemake -s workflow/Snakefile --cores 32 --configfile config/config.yaml --use-conda
 EOM

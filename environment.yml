@@ -25,7 +25,7 @@ dependencies:
 
   # ----- Alignment -----
   - star=2.7.*                       # primary aligner (splice-aware)
-  - hisat2=2.2.*                     # alternative aligner
+  - hisat2=2.2.*                     # installed only for future extension/manual comparison
   - samtools=1.20.*
 
   # ----- Post-alignment QC -----
@@ -62,16 +62,15 @@ dependencies:
 
   # ----- R + Bioconductor (R-side packages) -----
   - r-base=4.4.*
-  - r-renv
   - r-optparse                       # CLI parser for deseq2_pipeline.R
   - r-yaml                           # explicit; loaded by the R script
   - r-here
-  - deeptools=3.5.*                  # bamCoverage (replaces homebrew awk-bigwig)
+  - r-ashr                           # CRAN ashr used by DESeq2 lfcShrink(type="ashr")
+  - deeptools=3.5.*                  # bamCoverage
   - bioconductor-enrichplot          # emapplot, pairwise_termsim, network plots
   - bioconductor-sva                 # optional surrogate variable analysis
   - bioconductor-vsn                 # meanSdPlot for normalisation diagnostics
   - r-tidyverse
-  - r-here
   - r-cowplot
   - r-ggrepel
   - r-rcolorbrewer
@@ -82,7 +81,6 @@ dependencies:
   - bioconductor-tximport
   - bioconductor-tximeta
   - bioconductor-apeglm
-  - bioconductor-ashr
   - bioconductor-complexheatmap
   - bioconductor-enhancedvolcano
   - bioconductor-clusterprofiler

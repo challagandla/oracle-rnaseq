@@ -31,7 +31,9 @@ fastp:
   adapter_sequence_r2: "AGATCGGAAGAGC"
 
 # ---------- Aligner ----------
-aligner: "star"                             # star | hisat2
+# STAR is the implemented production aligner. HISAT2 can be added later as a
+# separate rule file, but is intentionally not advertised as active here.
+aligner: "star"
 
 star:
   twopass_mode: "Basic"                     # Basic | None
@@ -57,7 +59,7 @@ strandedness: "auto"
 # ---------- featureCounts ----------
 featurecounts:
   feature_type: "exon"
-  attribute: "gene_id"
+  attribute: "gene_id"                      # stable count key; enrichment maps ENSEMBL IDs below
   paired: true
   primary_only: true
   min_overlap: 1
@@ -99,8 +101,6 @@ de:
 
   # Optional batch-effect column to inspect/visualise/correct.
   # null = none; otherwise the column name in samples.tsv.
-  # When set, PCA and sample-distance plots are coloured by both
-  # `condition` and this column to expose unmodelled batch effects.
   batch_column: "batch"
 
   # Optional sva analysis to detect unmodelled batch / surrogate variables.
@@ -115,17 +115,11 @@ de:
   # Comparisons (contrasts). Each entry produces one results table + volcano
   # + heatmap + GO/KEGG/GSEA bundle. `factor` defaults to the last term in
   # design_formula. Use `numerator`/`denominator` to set direction.
-  # Add as many as you need.
   comparisons:
     - name:        "TrtX_vs_CtrlY"
       factor:      "condition"
       numerator:   "TrtX"
       denominator: "CtrlY"
-    # Example multi-timepoint comparisons (uncomment, edit to your factor names):
-    # - name:        "TrtX_T2_vs_CtrlY_T2"
-    #   factor:      "condition"
-    #   numerator:   "TrtX_T2"
-    #   denominator: "CtrlY_T2"
 
   # --- Thresholds (single source of truth across volcano, heatmap, GO, KEGG) ---
   padj_cutoff: 0.05
@@ -150,6 +144,10 @@ de:
 
 # ---------- Enrichment ----------
 enrichment:
+  # featureCounts defaults to gene_id, so the downstream IDs are normally
+  # ENSEMBL-like. Use SYMBOL only if you set featurecounts.attribute: gene_name.
+  gene_id_type: "ENSEMBL"                    # ENSEMBL | SYMBOL | ENTREZID
+  strip_ensembl_version: true
   go_pvalue:   0.05
   go_qvalue:   0.2
   go_ontology: ["BP", "MF", "CC"]            # run each separately

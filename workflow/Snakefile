@@ -1,7 +1,7 @@
 # ORACLE RNA-seq pipeline — main Snakefile
-# Run:
-#   snakemake -n --configfile config/config.yaml            # dry run / DAG
-#   snakemake --cores 32 --configfile config/config.yaml    # full pipeline
+# Run from repository root:
+#   snakemake -s workflow/Snakefile -n --configfile config/config.yaml
+#   snakemake -s workflow/Snakefile --cores 32 --configfile config/config.yaml --use-conda
 
 import os
 import yaml
@@ -52,6 +52,9 @@ rule all:
         expand(RESULTS / "salmon/{sample}/quant.sf", sample=SAMPLE_IDS),
         expand(RESULTS / "stringtie/{sample}/transcripts.gtf", sample=SAMPLE_IDS),
         RESULTS / "stringtie/merged.gtf",
+        RESULTS / "stringtie/gffcompare.stats",
+        RESULTS / "stringtie/gffcompare.tracking",
+        RESULTS / "stringtie/gffcompare.annotated.gtf",
         RESULTS / "r_inputs/counts.tsv",
         RESULTS / "r_inputs/metadata.tsv",
         RESULTS / "r_inputs/tx2gene.tsv",
@@ -59,7 +62,7 @@ rule all:
         RESULTS / "r_outputs/.done",
         expand(RESULTS / "tracks/{sample}.bw", sample=SAMPLE_IDS)
 
-# ---------- Convenience phony targets (multi-line form for Snakemake 8) ----------
+# ---------- Convenience phony targets ----------
 rule qc_raw:
     input:
         expand(RESULTS / "qc/fastqc_raw/{sample}_R1_fastqc.html", sample=SAMPLE_IDS)
@@ -74,7 +77,10 @@ rule quant:
 
 rule novel_transcripts:
     input:
-        RESULTS / "stringtie/merged.gtf"
+        RESULTS / "stringtie/merged.gtf",
+        RESULTS / "stringtie/gffcompare.stats",
+        RESULTS / "stringtie/gffcompare.tracking",
+        RESULTS / "stringtie/gffcompare.annotated.gtf"
 
 rule export_for_r:
     input:
