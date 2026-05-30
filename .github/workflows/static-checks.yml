@@ -1,0 +1,27 @@
+name: static-checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-and-config-sanity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile Python helper scripts
+        run: |
+          python -m py_compile $(find workflow/scripts -name '*.py' | sort)
+
+      - name: Confirm expected entrypoints exist
+        run: |
+          test -f Snakefile
+          test -f workflow/Snakefile
+          test -f config/config.yaml
+          test -f config/samples.tsv
+          test -f R/deseq2_pipeline.R
+
+      - name: Check R files are present
+        run: |
+          find R -name '*.R' | sort
