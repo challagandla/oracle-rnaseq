@@ -4,6 +4,8 @@ End-to-end RNA-seq processing — paired-end FASTQ in, DESeq2-ready count matrix
 
 > Companion to the ORACLE program. Self-contained — can be used standalone for any RNA-seq project.
 
+✅ **New here? Start with the [step-by-step tutorial →](TUTORIAL.md)**
+
 ## What this pipeline does
 
 ```
@@ -104,6 +106,17 @@ oracle-rnaseq/
 ├── .vscode/
 └── scripts/git_bootstrap.ps1
 ```
+
+## Download references
+
+Build genomes + indexes before the first run:
+
+```bash
+mamba activate oracle-rnaseq
+bash resources/download_references.sh human    # or: human mouse rat
+```
+
+The Picard refFlat is built automatically per-run (`make_refflat`).
 
 ## Install
 

@@ -25,3 +25,15 @@ jobs:
       - name: Check R files are present
         run: |
           find R -name '*.R' | sort
+
+      - name: R identifiers must not start with underscore
+        run: |
+          if grep -rnE '^[[:space:]]*_[A-Za-z0-9_]+[[:space:]]*<-' R/; then
+            echo "ERROR: R object name starts with '_' (illegal in R)"; exit 1
+          fi
+
+      - name: Reference download script is valid bash
+        run: bash -n resources/download_references.sh
+
+      - name: Tutorial present
+        run: test -f TUTORIAL.md

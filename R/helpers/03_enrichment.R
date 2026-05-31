@@ -1,7 +1,7 @@
 # GO / KEGG / GSEA helpers, multi-species.
 # All accept a species_cfg list from get_species_config().
 
-_normalise_ids <- function(ids, from_type = "ENSEMBL", strip_version = TRUE) {
+.normalise_ids <- function(ids, from_type = "ENSEMBL", strip_version = TRUE) {
   ids <- unique(as.character(ids))
   ids <- ids[!is.na(ids) & nzchar(ids)]
   if (toupper(from_type) == "ENSEMBL" && isTRUE(strip_version)) {
@@ -10,9 +10,9 @@ _normalise_ids <- function(ids, from_type = "ENSEMBL", strip_version = TRUE) {
   ids
 }
 
-_map_to_entrez <- function(ids, species_cfg, from_type = "ENSEMBL", strip_version = TRUE) {
+.map_to_entrez <- function(ids, species_cfg, from_type = "ENSEMBL", strip_version = TRUE) {
   from_type <- toupper(from_type)
-  ids <- _normalise_ids(ids, from_type = from_type, strip_version = strip_version)
+  ids <- .normalise_ids(ids, from_type = from_type, strip_version = strip_version)
   if (length(ids) == 0) return(NULL)
   if (from_type == "ENTREZID") {
     return(data.frame(ENTREZID = ids, INPUT = ids, stringsAsFactors = FALSE))
@@ -32,7 +32,7 @@ run_go <- function(gene_ids, species_cfg, ont = "BP",
                    from_type = "ENSEMBL", strip_version = TRUE,
                    p = 0.05, q = 0.2, out_prefix = "GO") {
   if (length(gene_ids) == 0) return(NULL)
-  conv <- _map_to_entrez(gene_ids, species_cfg, from_type = from_type, strip_version = strip_version)
+  conv <- .map_to_entrez(gene_ids, species_cfg, from_type = from_type, strip_version = strip_version)
   if (is.null(conv) || nrow(conv) == 0) return(NULL)
   ego <- enrichGO(gene = unique(conv$ENTREZID), OrgDb = species_cfg$orgdb,
                   ont = ont, pAdjustMethod = "BH",
@@ -51,7 +51,7 @@ run_kegg <- function(gene_ids, species_cfg,
                      from_type = "ENSEMBL", strip_version = TRUE,
                      p = 0.05, q = 0.2, out_prefix = "KEGG") {
   if (length(gene_ids) == 0) return(NULL)
-  conv <- _map_to_entrez(gene_ids, species_cfg, from_type = from_type, strip_version = strip_version)
+  conv <- .map_to_entrez(gene_ids, species_cfg, from_type = from_type, strip_version = strip_version)
   if (is.null(conv) || nrow(conv) == 0) return(NULL)
   kk <- enrichKEGG(gene = unique(conv$ENTREZID), organism = species_cfg$kegg_org,
                    pvalueCutoff = p, qvalueCutoff = q, pAdjustMethod = "BH")
@@ -72,10 +72,10 @@ run_gsea <- function(res, species_cfg,
   res2 <- res[!is.na(res$log2FoldChange), ]
   ranks <- res2$log2FoldChange
   input_ids <- rownames(res2)
-  norm_ids <- _normalise_ids(input_ids, from_type = from_type, strip_version = strip_version)
+  norm_ids <- .normalise_ids(input_ids, from_type = from_type, strip_version = strip_version)
   names(ranks) <- norm_ids
 
-  conv <- _map_to_entrez(names(ranks), species_cfg, from_type = from_type, strip_version = FALSE)
+  conv <- .map_to_entrez(names(ranks), species_cfg, from_type = from_type, strip_version = FALSE)
   if (is.null(conv) || nrow(conv) == 0) return(NULL)
 
   key_col <- if (toupper(from_type) == "ENTREZID") "ENTREZID" else toupper(from_type)
