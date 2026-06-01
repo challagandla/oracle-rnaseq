@@ -25,6 +25,7 @@ rule salmon_quant:
             --numBootstraps {params.nboot} \
             --validateMappings {params.gc} {params.sb} \
             -o {params.outdir} 2> {log}
-        # meta file path conventionally:
-        cp {params.outdir}/aux_info/meta_info.json {output.meta} 2>>{log} || true
+        # Salmon writes meta_info.json under aux_info/. Fail loudly if absent —
+        # a missing meta file means the quant did not complete correctly.
+        cp {params.outdir}/aux_info/meta_info.json {output.meta} 2>>{log}
         """

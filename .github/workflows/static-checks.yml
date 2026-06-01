@@ -37,3 +37,45 @@ jobs:
 
       - name: Tutorial present
         run: test -f TUTORIAL.md
+
+      - name: No '|| true' on output-producing rule steps
+        run: |
+          if grep -rn '|| true' workflow/rules/ | grep -v '^\s*#' | grep -vi 'never'; then
+            echo "ERROR: '|| true' swallows failures in a rule shell block"; exit 1
+          fi
+
+  dag-dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Snakemake
+        run: pip install "snakemake>=8,<9" pandas pyyaml
+      - name: Create stub inputs + references for DAG resolution
+        run: |
+          python - <<'PY'
+          import yaml, os, pandas as pd
+          cfg = yaml.safe_load(open("config/config.yaml"))
+          ref = yaml.safe_load(open(cfg["species_yaml"]))[cfg["species"]]
+          samples = pd.read_csv(cfg["samples_tsv"], sep="\t", dtype=str, comment="#")
+          paths = set()
+          for _, r in samples.iterrows():
+              paths.add(r["fastq_r1"]); paths.add(r["fastq_r2"])
+          for k in ["gtf","bed12","tx2gene","transcripts_fasta","fasta",
+                    "refflat","rseqc_housekeeping_bed"]:
+              if k in ref: paths.add(ref[k])
+          for k in ["star_index","salmon_index"]:
+              if k in ref:
+                  os.makedirs(ref[k], exist_ok=True)
+                  open(os.path.join(ref[k], "SAindex"), "a").close()
+                  open(os.path.join(ref[k], "info.json"), "a").close()
+          for p in paths:
+              if not p: continue
+              os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+              open(p, "a").close()
+          print("stubs created")
+          PY
+      - name: Snakemake dry-run (validates full DAG wiring)
+        run: snakemake -s workflow/Snakefile --configfile config/config.yaml -n

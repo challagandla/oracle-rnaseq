@@ -14,8 +14,19 @@ rule fastqc_raw:
         r"""
         mkdir -p {params.outdir}
         fastqc -t {threads} -o {params.outdir} {input.r1} {input.r2} 2> {log}
-        mv {params.outdir}/$(basename {input.r1} .fastq.gz)_fastqc.html {output.r1_html} 2>>{log} || true
-        mv {params.outdir}/$(basename {input.r2} .fastq.gz)_fastqc.html {output.r2_html} 2>>{log} || true
+
+        # Derive FastQC's output stem robustly (.fastq.gz / .fq.gz / .fastq).
+        s1=$(basename {input.r1}); s1=${{s1%.fastq.gz}}; s1=${{s1%.fq.gz}}; s1=${{s1%.fastq}}
+        s2=$(basename {input.r2}); s2=${{s2%.fastq.gz}}; s2=${{s2%.fq.gz}}; s2=${{s2%.fastq}}
+
+        # Fail loudly if FastQC did not produce the expected HTML — never '|| true'
+        test -f "{params.outdir}/${{s1}}_fastqc.html" || \
+            {{ echo "ERROR: FastQC output missing for R1 (stem=${{s1}})" >&2; exit 1; }}
+        test -f "{params.outdir}/${{s2}}_fastqc.html" || \
+            {{ echo "ERROR: FastQC output missing for R2 (stem=${{s2}})" >&2; exit 1; }}
+
+        mv "{params.outdir}/${{s1}}_fastqc.html" {output.r1_html} 2>>{log}
+        mv "{params.outdir}/${{s2}}_fastqc.html" {output.r2_html} 2>>{log}
         """
 
 rule fastp_trim:
