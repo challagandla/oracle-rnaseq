@@ -45,7 +45,8 @@ renv/python/
 *.pkl
 *.gtf.gz
 data/
-resources/
+resources/*
+!resources/download_references.sh
 references/
 fasta/
 fastq/

@@ -64,7 +64,6 @@ dependencies:
   - r-base=4.4.*
   - r-optparse                       # CLI parser for deseq2_pipeline.R
   - r-yaml                           # explicit; loaded by the R script
-  - r-here
   - r-ashr                           # CRAN ashr used by DESeq2 lfcShrink(type="ashr")
   - deeptools=3.5.*                  # bamCoverage
   - bioconductor-enrichplot          # emapplot, pairwise_termsim, network plots

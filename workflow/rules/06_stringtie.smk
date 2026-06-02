@@ -36,7 +36,7 @@ rule stringtie_merge:
     log: RESULTS / "logs/stringtie/merge.log"
     shell:
         r"""
-        echo "{input.gtfs}" | tr ' ' '\n' > {output.gtf_list}
+        printf '%s\n' {input.gtfs} > {output.gtf_list}
         stringtie --merge -G {input.ref_gtf} -o {output.gtf} \
             -p {threads} {output.gtf_list} 2> {log}
         """

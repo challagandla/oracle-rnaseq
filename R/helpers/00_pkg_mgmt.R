@@ -33,6 +33,5 @@ load_pkgs <- function() {
     library(pathview)
     library(yaml)
     library(optparse)
-    library(here)
   })
 }

@@ -18,9 +18,13 @@ plot_library_size <- function(dds, outdir) {
 plot_pca_by <- function(vsd, intgroup, ntop = 1000, title = NULL, outfile = NULL) {
   pca <- plotPCA(vsd, intgroup = intgroup, ntop = ntop, returnData = TRUE)
   pv  <- round(100 * attr(pca, "percentVar"))
-  p <- ggplot(pca, aes(PC1, PC2, color = .data[[intgroup[1]]],
-                       shape = if (length(intgroup) > 1) .data[[intgroup[2]]] else NULL,
-                       label = name)) +
+  if (length(intgroup) > 1) {
+    p <- ggplot(pca, aes(PC1, PC2, color = .data[[intgroup[1]]],
+                         shape = .data[[intgroup[2]]], label = name))
+  } else {
+    p <- ggplot(pca, aes(PC1, PC2, color = .data[[intgroup[1]]], label = name))
+  }
+  p <- p +
     geom_point(size = 3) + ggrepel::geom_text_repel(size = 3, max.overlaps = 20) +
     xlab(paste0("PC1: ", pv[1], "%")) + ylab(paste0("PC2: ", pv[2], "%")) +
     coord_fixed() + theme_bw() +

@@ -45,24 +45,3 @@ rule star_align:
         [ -e {output.chim} ] || touch {output.chim}
         """
 
-rule bam_coverage:
-    """Per-sample coverage bigWig via deepTools bamCoverage.
-    Replaces the legacy awk+bedGraphToBigWig pipeline (race-condition-prone)."""
-    input:
-        bam = RESULTS / "bam/{sample}.markdup.bam"
-    output:
-        bw = RESULTS / "tracks/{sample}.bw"
-    params:
-        binsize = 10,
-        normalize = "BPM"                       # Bins Per Million; comparable across samples
-    threads: 8
-    log: RESULTS / "logs/bam_coverage/{sample}.log"
-    shell:
-        r"""
-        bamCoverage --bam {input.bam} -o {output.bw} \
-            --binSize {params.binsize} \
-            --normalizeUsing {params.normalize} \
-            --numberOfProcessors {threads} \
-            --skipNonCoveredRegions \
-            2> {log}
-        """

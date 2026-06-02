@@ -230,7 +230,7 @@ results/
     ├── normalised_counts.csv
     ├── Volcano_*.png, MA_*.png, Heatmap_*.png
     ├── QC_PCA_*.png, QC_sample_distance.png, QC_dispersion.png, QC_cooks*.png
-    ├── *_GO_BP.csv, *_KEGG.csv, *_GSEA_GO_BP.csv
+    ├── *_GO_BP.csv, *_GO_MF.csv, *_GO_CC.csv, *_KEGG.csv, *_GSEA_GO_BP.csv
     ├── analysis_summary.csv
     └── sessionInfo.txt             reproducibility log
 ```

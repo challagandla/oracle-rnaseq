@@ -89,8 +89,7 @@ oracle-rnaseq/
 │   └── scripts/
 │       ├── utils.py
 │       ├── infer_strandedness.py
-│       ├── make_counts_for_r.py
-│       └── merge_stringtie_gtf.py
+│       └── make_counts_for_r.py
 ├── R/
 │   ├── deseq2_pipeline.R            # DESeq2 + GO/KEGG/GSEA
 │   └── helpers/

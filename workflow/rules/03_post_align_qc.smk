@@ -101,10 +101,11 @@ rule make_refflat:
     shell:
         r"""
         mkdir -p $(dirname {output.refflat})
-        gtfToGenePred -genePredExt {input.gtf} /tmp/__refflat.gp 2> {log}
+        tmpgp=$(mktemp /tmp/refflat_XXXXXX.gp)
+        gtfToGenePred -genePredExt {input.gtf} "$tmpgp" 2> {log}
         awk 'BEGIN{{OFS="\t"}} {{print $12,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10}}' \
-            /tmp/__refflat.gp > {output.refflat} 2>> {log}
-        rm -f /tmp/__refflat.gp
+            "$tmpgp" > {output.refflat} 2>> {log}
+        rm -f "$tmpgp"
         """
 
 rule picard_rnaseq_metrics:
@@ -146,6 +147,27 @@ rule samtools_flagstat:
     output: RESULTS / "qc/flagstat/{sample}.flagstat.txt"
     threads: 4
     shell: "samtools flagstat -@ {threads} {input.bam} > {output}"
+
+rule bam_coverage:
+    """Per-sample normalised bigWig via deepTools bamCoverage (BPM, bin=10 bp)."""
+    input:
+        bam = RESULTS / "bam/{sample}.markdup.bam"
+    output:
+        bw = RESULTS / "tracks/{sample}.bw"
+    params:
+        binsize   = 10,
+        normalize = "BPM"
+    threads: 8
+    log: RESULTS / "logs/bam_coverage/{sample}.log"
+    shell:
+        r"""
+        bamCoverage --bam {input.bam} -o {output.bw} \
+            --binSize {params.binsize} \
+            --normalizeUsing {params.normalize} \
+            --numberOfProcessors {threads} \
+            --skipNonCoveredRegions \
+            2> {log}
+        """
 
 rule preseq_complexity:
     """Library-complexity curve. Saturated curves = adequate sequencing depth."""

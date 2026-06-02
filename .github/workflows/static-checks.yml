@@ -32,9 +32,6 @@ jobs:
             echo "ERROR: R object name starts with '_' (illegal in R)"; exit 1
           fi
 
-      - name: Reference download script is valid bash
-        run: bash -n resources/download_references.sh
-
       - name: Tutorial present
         run: test -f TUTORIAL.md
 
@@ -43,6 +40,11 @@ jobs:
           if grep -rn '|| true' workflow/rules/ | grep -v '^\s*#' | grep -vi 'never'; then
             echo "ERROR: '|| true' swallows failures in a rule shell block"; exit 1
           fi
+
+      - name: Reference download script exists and is valid bash
+        run: |
+          test -f resources/download_references.sh
+          bash -n resources/download_references.sh
 
   dag-dryrun:
     runs-on: ubuntu-latest
@@ -77,5 +79,8 @@ jobs:
               open(p, "a").close()
           print("stubs created")
           PY
+      - name: Snakemake lint
+        run: snakemake -s workflow/Snakefile --configfile config/config.yaml --lint
+
       - name: Snakemake dry-run (validates full DAG wiring)
         run: snakemake -s workflow/Snakefile --configfile config/config.yaml -n

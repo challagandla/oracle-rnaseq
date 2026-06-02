@@ -65,7 +65,8 @@ counts <- NULL
 if (isTRUE(cfg$de$use_salmon) && !is.null(tx2gene_path) && file.exists(tx2gene_path)) {
   if (requireNamespace("tximport", quietly = TRUE)) {
     library(tximport)
-    salmon_dir <- file.path(dirname(counts_path), "..", "salmon")
+    results_dir <- normalizePath(file.path(dirname(counts_path), ".."), mustWork = FALSE)
+    salmon_dir <- file.path(results_dir, "salmon")
     quant_files <- file.path(salmon_dir, metadata$sample_id, "quant.sf")
     if (all(file.exists(quant_files))) {
       tx2gene <- read.table(tx2gene_path, header = FALSE, sep = "\t",
@@ -213,10 +214,14 @@ for (comp in de$comparisons) {
                          outfile = paste0("Heatmap_", cn, ".png"))
 
   # Enrichment: map the actual count-table identifiers using cfg$enrichment$gene_id_type.
-  go  <- run_go(sig, species_cfg, ont = "BP",
-                from_type = id_type, strip_version = strip_versions,
-                p = enrichment_cfg$go_pvalue, q = enrichment_cfg$go_qvalue,
-                out_prefix = cn)
+  go_ontologies <- enrichment_cfg$go_ontology %||% "BP"
+  go_results <- list()
+  for (ont in go_ontologies) {
+    go_results[[ont]] <- run_go(sig, species_cfg, ont = ont,
+                                from_type = id_type, strip_version = strip_versions,
+                                p = enrichment_cfg$go_pvalue, q = enrichment_cfg$go_qvalue,
+                                out_prefix = cn)
+  }
   kk  <- run_kegg(sig, species_cfg,
                   from_type = id_type, strip_version = strip_versions,
                   p = enrichment_cfg$kegg_pvalue, q = enrichment_cfg$kegg_qvalue,
@@ -230,22 +235,25 @@ for (comp in de$comparisons) {
   down_set <- rownames(res)[which(!is.na(res$padj) & res$padj < de$padj_cutoff &
                                   res$log2FoldChange < -de$lfc_cutoff)]
   if (isTRUE(enrichment_cfg$run_up_down_separately)) {
-    run_go(up_set,   species_cfg, ont = "BP", from_type = id_type,
-           strip_version = strip_versions, out_prefix = paste0(cn, "_up"))
-    run_go(down_set, species_cfg, ont = "BP", from_type = id_type,
-           strip_version = strip_versions, out_prefix = paste0(cn, "_down"))
+    for (ont in go_ontologies) {
+      run_go(up_set,   species_cfg, ont = ont, from_type = id_type,
+             strip_version = strip_versions, out_prefix = paste0(cn, "_up"))
+      run_go(down_set, species_cfg, ont = ont, from_type = id_type,
+             strip_version = strip_versions, out_prefix = paste0(cn, "_down"))
+    }
     run_kegg(up_set,   species_cfg, from_type = id_type,
              strip_version = strip_versions, out_prefix = paste0(cn, "_up"))
     run_kegg(down_set, species_cfg, from_type = id_type,
              strip_version = strip_versions, out_prefix = paste0(cn, "_down"))
   }
 
+  go_total <- sum(sapply(go_results, function(g) if (is.null(g)) 0L else nrow(g@result)))
   summary_rows[[cn]] <- data.frame(
     comparison = cn,
     DEGs_total = length(sig),
     DEGs_up    = length(up_set),
     DEGs_down  = length(down_set),
-    GO_terms   = ifelse(is.null(go), 0, nrow(go@result)),
+    GO_terms   = go_total,
     KEGG_paths = ifelse(is.null(kk), 0, nrow(kk@result))
   )
 }

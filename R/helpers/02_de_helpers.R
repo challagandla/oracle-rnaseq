@@ -17,13 +17,16 @@ extract_contrast <- function(dds, comp, shrink_method = "ashr") {
 }
 
 volcano_plot <- function(res, title, outfile,
-                         padj_cutoff = 0.05, lfc_cutoff = 1,
-                         x_lim = c(-8, 8), y_lim = c(0, 30)) {
+                         padj_cutoff = 0.05, lfc_cutoff = 1) {
   clean <- res[!is.na(res$log2FoldChange) & !is.na(res$padj), ]
   if (nrow(clean) == 0) { message("No data for ", title); return(invisible(NULL)) }
+  lfc_max <- max(abs(clean$log2FoldChange), na.rm = TRUE)
+  x_lim   <- c(-lfc_max * 1.05, lfc_max * 1.05)
+  min_padj <- min(clean$padj[clean$padj > 0], na.rm = TRUE)
+  y_lim   <- c(0, min(-log10(min_padj) * 1.1, 300))
   v <- EnhancedVolcano(clean,
                        lab = rownames(clean),
-                       x = "log2FoldChange", y = "padj",        # padj, not raw p
+                       x = "log2FoldChange", y = "padj",
                        title = title,
                        pCutoff = padj_cutoff, FCcutoff = lfc_cutoff,
                        pointSize = 1.6, labSize = 4.0,
