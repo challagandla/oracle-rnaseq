@@ -1,0 +1,8 @@
+# preseq library-complexity curves (stage 03)
+name: oracle-preseq
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - preseq=3.*

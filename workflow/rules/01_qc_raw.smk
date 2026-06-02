@@ -9,6 +9,7 @@ rule fastqc_raw:
     params:
         outdir = RESULTS / "qc/fastqc_raw"
     threads: config["threads"]["fastqc"]
+    conda: "../envs/qc.yaml"
     log: RESULTS / "logs/fastqc_raw/{sample}.log"
     shell:
         r"""
@@ -45,6 +46,7 @@ rule fastp_trim:
         l  = config["fastp"]["length_required"],
         a1 = config["fastp"]["adapter_sequence"],
         a2 = config["fastp"]["adapter_sequence_r2"]
+    conda: "../envs/qc.yaml"
     log: RESULTS / "logs/fastp/{sample}.log"
     shell:
         r"""

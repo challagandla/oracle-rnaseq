@@ -1,0 +1,8 @@
+# Qualimap RNA-seq module (stage 03)
+name: oracle-qualimap
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - qualimap=2.3.*

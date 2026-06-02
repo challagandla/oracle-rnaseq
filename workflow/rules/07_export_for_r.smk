@@ -7,6 +7,7 @@ rule merge_counts:
         per_sample = expand(RESULTS / "counts/{sample}.featureCounts.txt", sample=SAMPLE_IDS)
     output:
         counts = RESULTS / "r_inputs/counts.tsv"
+    conda: "../envs/pandas.yaml"
     log: RESULTS / "logs/merge_counts/merge.log"
     script: "../scripts/make_counts_for_r.py"
 
@@ -16,6 +17,7 @@ rule emit_metadata:
         sheet = config["samples_tsv"]
     output:
         meta = RESULTS / "r_inputs/metadata.tsv"
+    conda: "../envs/coreutils.yaml"
     log: RESULTS / "logs/emit_metadata/emit.log"
     shell:
         r"""
@@ -29,6 +31,7 @@ rule emit_tx2gene:
         tx2gene = REF["tx2gene"]
     output:
         tx2gene = RESULTS / "r_inputs/tx2gene.tsv"
+    conda: "../envs/coreutils.yaml"
     shell: "cp {input.tx2gene} {output.tx2gene}"
 
 # NB: export_for_r convenience rule is declared in the main Snakefile.

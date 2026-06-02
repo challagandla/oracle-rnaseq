@@ -1,0 +1,8 @@
+# RSeQC: infer_experiment, geneBody_coverage, read_distribution (stage 03)
+name: oracle-rseqc
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - rseqc=5.0.*

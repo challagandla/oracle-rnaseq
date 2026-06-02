@@ -1,0 +1,8 @@
+# Salmon transcript quantification (stage 05)
+name: oracle-salmon
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - salmon=1.10.*

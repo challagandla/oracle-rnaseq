@@ -1,0 +1,10 @@
+# Python + pandas for the script rules (strandedness_summary, merge_counts)
+name: oracle-pandas
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pandas=2.2.*
+  - pyyaml

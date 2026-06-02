@@ -1,0 +1,8 @@
+# Minimal POSIX tools for trivial file-staging rules (grep, cp)
+name: oracle-coreutils
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - coreutils
+  - grep

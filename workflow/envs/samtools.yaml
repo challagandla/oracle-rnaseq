@@ -1,0 +1,8 @@
+# samtools-only rules (flagstat)
+name: oracle-samtools
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - samtools=1.20.*

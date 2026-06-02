@@ -21,6 +21,7 @@ rule multiqc_report:
     params:
         outdir = RESULTS / "multiqc",
         scan = RESULTS
+    conda: "../envs/multiqc.yaml"
     log: RESULTS / "logs/multiqc/multiqc.log"
     shell:
         r"""

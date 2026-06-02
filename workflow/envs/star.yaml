@@ -1,0 +1,9 @@
+# STAR alignment + samtools indexing (stage 02)
+name: oracle-star
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - star=2.7.*
+  - samtools=1.20.*

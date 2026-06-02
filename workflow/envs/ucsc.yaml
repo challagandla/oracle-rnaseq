@@ -1,0 +1,8 @@
+# UCSC tools for refFlat construction (make_refflat, stage 03)
+name: oracle-ucsc
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - ucsc-gtftogenepred

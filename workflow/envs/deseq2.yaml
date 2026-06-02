@@ -1,0 +1,37 @@
+# R + Bioconductor stack for DESeq2 + GO/KEGG/GSEA (stage 09)
+name: oracle-deseq2
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - r-base=4.4.*
+  - r-optparse
+  - r-yaml
+  - r-ashr
+  - r-tidyverse
+  - r-cowplot
+  - r-ggrepel
+  - r-rcolorbrewer
+  - r-pheatmap
+  - r-circlize
+  - r-eulerr
+  - bioconductor-deseq2
+  - bioconductor-tximport
+  - bioconductor-tximeta
+  - bioconductor-apeglm
+  - bioconductor-complexheatmap
+  - bioconductor-enhancedvolcano
+  - bioconductor-clusterprofiler
+  - bioconductor-enrichplot
+  - bioconductor-fgsea
+  - bioconductor-pathview
+  - bioconductor-sva
+  - bioconductor-vsn
+  - bioconductor-org.hs.eg.db
+  - bioconductor-org.mm.eg.db
+  - bioconductor-org.rn.eg.db
+  - bioconductor-annotationdbi
+  - bioconductor-biomart
+  - bioconductor-edger
+  - bioconductor-limma

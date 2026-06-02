@@ -14,6 +14,7 @@ rule stringtie_per_sample:
         min_junc_cov = config["stringtie"]["min_junction_coverage"],
         conservative = "-c" if config["stringtie"]["conservative"] else ""
     threads: config["threads"]["stringtie"]
+    conda: "../envs/stringtie.yaml"
     log: RESULTS / "logs/stringtie/{sample}.log"
     shell:
         r"""
@@ -33,6 +34,7 @@ rule stringtie_merge:
         gtf = RESULTS / "stringtie/merged.gtf",
         gtf_list = RESULTS / "stringtie/assembly_gtfs.txt"
     threads: config["threads"]["stringtie"]
+    conda: "../envs/stringtie.yaml"
     log: RESULTS / "logs/stringtie/merge.log"
     shell:
         r"""
@@ -52,6 +54,7 @@ rule gffcompare:
         annot = RESULTS / "stringtie/gffcompare.annotated.gtf"
     params:
         prefix = lambda wc: str(RESULTS / "stringtie/gffcompare")
+    conda: "../envs/stringtie.yaml"
     log: RESULTS / "logs/gffcompare/gffcompare.log"
     shell:
         r"""

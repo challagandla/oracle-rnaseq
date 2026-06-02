@@ -15,6 +15,7 @@ rule star_align:
         twopass = config["star"]["twopass_mode"],
         cfg = config["star"]
     threads: config["threads"]["star"]
+    conda: "../envs/star.yaml"
     log: RESULTS / "logs/star/{sample}.log"
     shell:
         r"""

@@ -86,6 +86,7 @@ oracle-rnaseq/
 │   │   ├── 07_export_for_r.smk
 │   │   ├── 08_multiqc.smk
 │   │   └── 09_run_r.smk
+│   ├── envs/                       # per-rule conda envs (enable with --use-conda)
 │   └── scripts/
 │       ├── utils.py
 │       ├── infer_strandedness.py
@@ -148,6 +149,11 @@ snakemake -s workflow/Snakefile --cores 4 run_r --configfile config/config.yaml
 - `featurecounts.attribute` defaults to `gene_id`, so enrichment defaults to `enrichment.gene_id_type: ENSEMBL`.
 - If you change `featurecounts.attribute` to `gene_name`, also set `enrichment.gene_id_type: SYMBOL`.
 - STAR is the implemented production aligner. HISAT2 is installed for future extension/manual use but is not an active Snakemake branch yet.
+
+## Two ways to provide software
+
+1. **One monolithic env (simplest):** `bash setup_env.sh` builds the full `environment.yml` and you run with everything on `PATH` — no `--use-conda`.
+2. **Per-rule conda envs (most reproducible):** each rule declares its own small env under `workflow/envs/`. Add `--use-conda` to the `snakemake` command and Snakemake creates/activates the right env per rule. This is what `--lint` recommends and what makes the workflow portable to any machine.
 
 ## License
 

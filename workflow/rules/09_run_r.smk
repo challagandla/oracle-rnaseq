@@ -14,6 +14,7 @@ rule run_deseq2:
     params:
         out_dir = RESULTS / "r_outputs",
         rscript = "R/deseq2_pipeline.R"
+    conda: "../envs/deseq2.yaml"
     log: RESULTS / "logs/run_deseq2/deseq2.log"
     shell:
         r"""

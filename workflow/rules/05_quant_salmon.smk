@@ -16,6 +16,7 @@ rule salmon_quant:
         gc = "--gcBias" if config["salmon"]["gc_bias"] else "",
         sb = "--seqBias" if config["salmon"]["seq_bias"] else ""
     threads: config["threads"]["salmon"]
+    conda: "../envs/salmon.yaml"
     log: RESULTS / "logs/salmon/{sample}.log"
     shell:
         r"""

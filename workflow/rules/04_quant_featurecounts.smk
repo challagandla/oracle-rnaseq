@@ -36,6 +36,7 @@ rule featurecounts:
         frac_overlap = config["featurecounts"]["fraction_overlap"],
         chimeric    = "--countChimericFragments" if config["featurecounts"]["count_chimeric"] else ""
     threads: config["threads"]["featurecounts"]
+    conda: "../envs/subread.yaml"
     log: RESULTS / "logs/featurecounts/{sample}.log"
     shell:
         r"""

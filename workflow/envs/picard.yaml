@@ -1,0 +1,9 @@
+# Picard MarkDuplicates + CollectRnaSeqMetrics, with samtools for indexing (stage 03)
+name: oracle-picard
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - picard=3.*
+  - samtools=1.20.*
