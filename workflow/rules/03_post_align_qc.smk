@@ -145,7 +145,7 @@ rule qualimap_rnaseq:
 rule samtools_flagstat:
     input:  bam = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam"
     output: RESULTS / "qc/flagstat/{sample}.flagstat.txt"
-    threads: 4
+    threads: config["threads"]["samtools"]
     shell: "samtools flagstat -@ {threads} {input.bam} > {output}"
 
 rule bam_coverage:

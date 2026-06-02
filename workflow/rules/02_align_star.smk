@@ -26,10 +26,10 @@ rule star_align:
             --twopassMode {params.twopass} \
             --sjdbGTFfile {input.gtf} \
             --outFileNamePrefix {params.prefix} \
-            --outSAMtype BAM SortedByCoordinate \
-            --outSAMstrandField intronMotif \
-            --outSAMunmapped Within \
-            --outFilterType BySJout \
+            --outSAMtype {params.cfg[outSAMtype]} \
+            --outSAMstrandField {params.cfg[outSAMstrandField]} \
+            --outSAMunmapped {params.cfg[outSAMunmapped]} \
+            --outFilterType {params.cfg[outFilterType]} \
             --outFilterMultimapNmax {params.cfg[outFilterMultimapNmax]} \
             --alignSJoverhangMin {params.cfg[alignSJoverhangMin]} \
             --alignSJDBoverhangMin {params.cfg[alignSJDBoverhangMin]} \
@@ -37,7 +37,7 @@ rule star_align:
             --alignIntronMax {params.cfg[alignIntronMax]} \
             --alignMatesGapMax {params.cfg[alignMatesGapMax]} \
             --chimSegmentMin {params.cfg[chimSegmentMin]} \
-            --chimOutType WithinBAM SoftClip \
+            --chimOutType {params.cfg[chimOutType]} \
             --limitBAMsortRAM {params.cfg[limitBAMsortRAM]} \
             2> {log}
         samtools index -@ {threads} {output.bam}

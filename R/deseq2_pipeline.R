@@ -248,13 +248,17 @@ for (comp in de$comparisons) {
   }
 
   go_total <- sum(sapply(go_results, function(g) if (is.null(g)) 0L else nrow(g@result)))
+  gsea_go_n   <- if (!is.null(gs) && !is.null(gs$go)   && nrow(gs$go@result)   > 0) nrow(gs$go@result)   else 0L
+  gsea_kegg_n <- if (!is.null(gs) && !is.null(gs$kegg) && nrow(gs$kegg@result) > 0) nrow(gs$kegg@result) else 0L
   summary_rows[[cn]] <- data.frame(
-    comparison = cn,
-    DEGs_total = length(sig),
-    DEGs_up    = length(up_set),
-    DEGs_down  = length(down_set),
-    GO_terms   = go_total,
-    KEGG_paths = ifelse(is.null(kk), 0, nrow(kk@result))
+    comparison   = cn,
+    DEGs_total   = length(sig),
+    DEGs_up      = length(up_set),
+    DEGs_down    = length(down_set),
+    GO_terms     = go_total,
+    KEGG_paths   = ifelse(is.null(kk), 0, nrow(kk@result)),
+    GSEA_GO_sets = gsea_go_n,
+    GSEA_KEGG    = gsea_kegg_n
   )
 }
 

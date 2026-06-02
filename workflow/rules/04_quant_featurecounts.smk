@@ -27,11 +27,14 @@ rule featurecounts:
         counts = RESULTS / "counts/{sample}.featureCounts.txt",
         summary = RESULTS / "counts/{sample}.featureCounts.txt.summary"
     params:
-        ft = config["featurecounts"]["feature_type"],
-        attr = config["featurecounts"]["attribute"],
-        strand = _strand_flag,
-        paired = "-p --countReadPairs" if config["featurecounts"]["paired"] else "",
-        primary = "--primary" if config["featurecounts"]["primary_only"] else ""
+        ft          = config["featurecounts"]["feature_type"],
+        attr        = config["featurecounts"]["attribute"],
+        strand      = _strand_flag,
+        paired      = "-p --countReadPairs" if config["featurecounts"]["paired"] else "",
+        primary     = "--primary" if config["featurecounts"]["primary_only"] else "",
+        min_overlap = config["featurecounts"]["min_overlap"],
+        frac_overlap = config["featurecounts"]["fraction_overlap"],
+        chimeric    = "--countChimericFragments" if config["featurecounts"]["count_chimeric"] else ""
     threads: config["threads"]["featurecounts"]
     log: RESULTS / "logs/featurecounts/{sample}.log"
     shell:
@@ -40,7 +43,9 @@ rule featurecounts:
             -a {input.gtf} \
             -F GTF -t {params.ft} -g {params.attr} \
             -s {params.strand} \
-            {params.paired} {params.primary} \
+            --minOverlap {params.min_overlap} \
+            --fracOverlap {params.frac_overlap} \
+            {params.paired} {params.primary} {params.chimeric} \
             -o {output.counts} \
             {input.bam} 2> {log}
         """
