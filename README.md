@@ -155,9 +155,22 @@ snakemake -s workflow/Snakefile --cores 4 run_r --configfile config/config.yaml
 1. **One monolithic env (simplest):** `bash setup_env.sh` builds the full `environment.yml` and you run with everything on `PATH` — no `--use-conda`.
 2. **Per-rule conda envs (most reproducible):** each rule declares its own small env under `workflow/envs/`. Add `--use-conda` to the `snakemake` command and Snakemake creates/activates the right env per rule. This is what `--lint` recommends and what makes the workflow portable to any machine.
 
-## License
+## License & usage
 
-MIT — see [`LICENSE`](LICENSE).
+The pipeline's **own code is MIT** — see [`LICENSE`](LICENSE).
+
+It bundles no third-party source code or reference data; all tools are installed via conda and all
+references are downloaded at run time, so the MIT license is unaffected by the (including GPL)
+licenses of the tools it orchestrates. Full tool/data license breakdown:
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+
+> ⚠️ **Two content licenses restrict commercial use:**
+> - **KEGG** (used by `enrichKEGG`/`gseKEGG`/`pathview`) is © Kanehisa Laboratories — free for
+>   **academic / non-commercial** use; **commercial use requires a license**.
+> - **UCSC tools** (`gtfToGenePred`) are free for academic/non-profit; commercial use requires a UCSC license.
+>
+> For academic/non-commercial research, just cite the sources. For commercial use, obtain those
+> licenses or disable the KEGG step (GO-only enrichment is unrestricted) and the UCSC refFlat step.
 
 ## Contact
 
