@@ -1,0 +1,9 @@
+# Cross-contamination / cross-species screening (stage 01b)
+name: oracle-fastq-screen
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - fastq-screen=0.15.*
+  - bowtie2=2.5.*

@@ -67,3 +67,7 @@ desktop.ini
 # Logs
 logs/
 *.log
+
+# Local project-specific configs (not part of the template)
+project_local/
+log.txt

@@ -12,6 +12,7 @@ End-to-end RNA-seq processing — paired-end FASTQ in, DESeq2-ready count matrix
 FASTQ (paired-end)
   │
   │  01 FastQC + fastp                  Read QC, adapter/quality trim
+  │  01b FastQ Screen                   Cross-contamination / cross-species screen
   ▼
 trimmed FASTQ
   │
@@ -40,6 +41,7 @@ sorted BAM (+ junctions, chimeric)
 
 | Step | Tool | Why |
 |---|---|---|
+| Contamination | **FastQ Screen** (Bowtie2) | Maps a read subset to a genome panel (target species + other species, rRNA, vectors, PhiX, adapters) to catch cross-species / cross-sample contamination before it biases counts; folded into MultiQC. |
 | Alignment | **STAR 2.7+** with `--twopassMode Basic` | Splice-aware, novel junctions; two-pass mode auto-rebuilds index with discovered junctions for accurate quantification. |
 | Strandedness | **RSeQC `infer_experiment.py`** auto-detect | Wrong strand setting silently halves your counts — auto-inferring removes that risk. |
 | Counts | **featureCounts (Subread)** | Fastest accurate gene-level counter; output is exactly what DESeq2 / edgeR expect. |
@@ -78,6 +80,7 @@ oracle-rnaseq/
 │   ├── Snakefile
 │   ├── rules/
 │   │   ├── 01_qc_raw.smk            # FastQC + fastp
+│   │   ├── 01b_fastq_screen.smk     # FastQ Screen cross-contamination screen
 │   │   ├── 02_align_star.smk        # STAR two-pass
 │   │   ├── 03_post_align_qc.smk     # MarkDup + RSeQC + Qualimap + Picard
 │   │   ├── 04_quant_featurecounts.smk

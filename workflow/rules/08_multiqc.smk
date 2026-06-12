@@ -15,7 +15,9 @@ rule multiqc_report:
         picard_rna = expand(RESULTS / "qc/picard/{sample}.rnaseq_metrics.txt", sample=SAMPLE_IDS),
         preseq  = expand(RESULTS / "qc/preseq/{sample}.lc_extrap.txt", sample=SAMPLE_IDS),
         gbc     = expand(RESULTS / "qc/rseqc/{sample}.geneBodyCoverage.txt", sample=SAMPLE_IDS),
-        rdist   = expand(RESULTS / "qc/rseqc/{sample}.read_distribution.txt", sample=SAMPLE_IDS)
+        rdist   = expand(RESULTS / "qc/rseqc/{sample}.read_distribution.txt", sample=SAMPLE_IDS),
+        # Cross-contamination tables — empty list when fastq_screen is disabled.
+        fqscreen = contamination_outputs()
     output:
         html = RESULTS / "multiqc/multiqc_report.html"
     params:

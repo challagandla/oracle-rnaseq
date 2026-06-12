@@ -35,14 +35,34 @@ rule picard_mark_duplicates:
         bam = RESULTS / "bam/{sample}.markdup.bam",
         metrics = RESULTS / "qc/picard/{sample}.markdup.metrics.txt"
     threads: config["threads"]["picard"]
+    resources:
+        mem_mb = 18000          # -Xmx16g + JVM overhead; bounds concurrency via --resources
     conda: "../envs/picard.yaml"
     log: RESULTS / "logs/picard_markdup/{sample}.log"
     shell:
         r"""
-        picard MarkDuplicates \
-            I={input.bam} O={output.bam} M={output.metrics} \
+        # STAR is not configured to emit @RG, and Picard 3.4 MarkDuplicates
+        # throws a NullPointerException on reads with no read group. Inject a
+        # per-sample @RG (ID=SM=LB=sample, single library per sample) before
+        # marking duplicates so the canonical markdup.bam carries provenance.
+        tmp_rg="{output.bam}.withrg.bam"
+        samtools addreplacerg -@ {threads} \
+            -r "ID:{wildcards.sample}" -r "SM:{wildcards.sample}" \
+            -r "LB:{wildcards.sample}" -r "PL:ILLUMINA" \
+            -o "$tmp_rg" {input.bam} 2> {log}
+
+        # READ_NAME_REGEX=null disables optical-duplicate detection. RNA-seq has
+        # huge duplicate sets at highly-expressed/rRNA loci, and the optical
+        # finder is O(n^2) within a set (observed: a 278k-read set stalling for
+        # hours). We only need the overall duplication rate for QC, not the
+        # optical/PCR split, so skipping it is both correct and ~orders faster.
+        picard -Xmx16g MarkDuplicates \
+            I="$tmp_rg" O={output.bam} M={output.metrics} \
             REMOVE_DUPLICATES=false \
-            VALIDATION_STRINGENCY=LENIENT 2> {log}
+            READ_NAME_REGEX=null \
+            VALIDATION_STRINGENCY=LENIENT 2>> {log}
+
+        rm -f "$tmp_rg"
         samtools index -@ {threads} {output.bam}
         """
 
@@ -127,11 +147,24 @@ rule picard_rnaseq_metrics:
     log: RESULTS / "logs/picard_rnaseq/{sample}.log"
     shell:
         r"""
+        # Picard CollectRnaSeqMetrics' getPairOrientation() throws on read pairs
+        # whose mates map to different chromosomes (STAR chimOutType=WithinBAM
+        # emits these). Pre-filter to primary alignments (-F 0x900 drops
+        # secondary+supplementary) whose mate is on the same reference (RNEXT
+        # "=") or unmapped/unpaired ("*"), so the collector only sees orientable
+        # pairs. This also removes the ~100M secondary records, so it is faster.
+        tmp_f="{output}.primary_samechr.bam"
+        samtools view -h -@ {threads} -F 0x900 {input.bam} \
+            | awk 'substr($1,1,1)=="@" || $7=="=" || $7=="*"' \
+            | samtools view -b -@ {threads} -o "$tmp_f" - 2> {log}
+
         picard CollectRnaSeqMetrics \
-            I={input.bam} O={output} \
+            I="$tmp_f" O={output} \
             REF_FLAT={input.refflat} \
             STRAND={params.strand} \
-            VALIDATION_STRINGENCY=LENIENT 2> {log}
+            VALIDATION_STRINGENCY=LENIENT 2>> {log}
+
+        rm -f "$tmp_f"
         """
 
 rule qualimap_rnaseq:
@@ -141,12 +174,18 @@ rule qualimap_rnaseq:
     output: RESULTS / "qc/qualimap/{sample}/qualimapReport.html"
     params: outdir = lambda wc: str(RESULTS / f"qc/qualimap/{wc.sample}")
     threads: config["threads"]["qualimap"]
+    resources:
+        mem_mb = 9000           # --java-mem-size=8G + overhead
     conda: "../envs/qualimap.yaml"
     log: RESULTS / "logs/qualimap/{sample}.log"
     shell:
         r"""
+        # -outformat HTML is required for qualimap to emit qualimapReport.html
+        # (the declared output + what MultiQC scans for). Without it, -outfile
+        # makes qualimap write only a PDF, so the rule's output is never created.
         qualimap rnaseq -bam {input.bam} -gtf {input.gtf} \
             -outdir {params.outdir} -outfile {wildcards.sample} \
+            -outformat HTML \
             -pe --java-mem-size=8G 2> {log}
         """
 

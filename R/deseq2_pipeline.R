@@ -160,22 +160,46 @@ if (!is.null(cook_info)) {
 }
 
 # ---- Optional sva (surrogate variable analysis) ----
+# Best-effort: SVA augments the design with surrogate variables to absorb latent
+# technical structure while protecting `condition`. It must never abort the run,
+# so the whole block is guarded and falls back to the base design on any failure.
 if (isTRUE(de$use_sva) && requireNamespace("sva", quietly = TRUE)) {
-  library(sva)
-  dat <- counts(dds, normalized = TRUE) + 1
-  mod  <- model.matrix(formula_obj, data = as.data.frame(colData(dds)))
-  mod0 <- model.matrix(~ 1, data = as.data.frame(colData(dds)))
-  n.sv <- num.sv(dat, mod, method = "leek")
-  if (n.sv > 0) {
-    svs <- sva(dat, mod, mod0, n.sv = n.sv)
-    for (i in seq_len(n.sv))
-      colData(dds)[[paste0("SV", i)]] <- svs$sv[, i]
-    new_formula <- as.formula(paste("~",
-      paste(c(paste0("SV", seq_len(n.sv)), all.vars(formula_obj)), collapse = " + ")))
-    design(dds) <- new_formula
-    dds <- DESeq(dds)
-    cat("Added", n.sv, "surrogate variables to the design.\n")
-  }
+  sva_ok <- tryCatch({
+    library(sva)
+    dat <- counts(dds, normalized = TRUE) + 1
+    mod  <- model.matrix(formula_obj, data = as.data.frame(colData(dds)))
+    mod0 <- model.matrix(~ 1, data = as.data.frame(colData(dds)))
+    # 'be' (Buja-Eyuboglu) is SVA's default and recommended estimator; 'leek'
+    # over-estimates the SV count on small sample sizes (it proposed 12 SVs for
+    # 18 samples here, saturating the model and breaking sva()).
+    n.sv <- num.sv(dat, mod, method = "be")
+    # Cap SVs so the augmented design stays estimable with residual df to spare:
+    # n_samples - model_columns - n.sv must leave a buffer.
+    max_sv <- max(0L, nrow(colData(dds)) - ncol(mod) - 2L)
+    if (n.sv > max_sv) {
+      message("SVA: capping surrogate variables from ", n.sv, " to ", max_sv,
+              " to keep the design estimable.")
+      n.sv <- max_sv
+    }
+    if (n.sv > 0) {
+      svs <- sva(dat, mod, mod0, n.sv = n.sv)
+      dds_sva <- dds
+      for (i in seq_len(n.sv))
+        colData(dds_sva)[[paste0("SV", i)]] <- svs$sv[, i]
+      design(dds_sva) <- as.formula(paste("~",
+        paste(c(paste0("SV", seq_len(n.sv)), all.vars(formula_obj)), collapse = " + ")))
+      dds_sva <- DESeq(dds_sva)   # only commit below if this succeeds
+      dds <- dds_sva
+      cat("Added", n.sv, "surrogate variables to the design.\n")
+    } else {
+      cat("SVA: 0 surrogate variables estimated — keeping base design.\n")
+    }
+    TRUE
+  }, error = function(e) {
+    message("SVA failed (", conditionMessage(e),
+            ") — proceeding with the base design (~ ", paste(all.vars(formula_obj), collapse = " + "), ").")
+    FALSE
+  })
 }
 
 # ---- Enrichment ID configuration ----

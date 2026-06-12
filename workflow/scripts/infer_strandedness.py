@@ -7,8 +7,12 @@ Mapping:
     high "1++,1--,2+-,2-+" → forward (-s 1)
     high "1+-,1-+,2++,2--" → reverse (-s 2)
     both ~0.5 → unstranded (-s 0)
+
+Note: no `from __future__ import annotations` here — Snakemake's `script:`
+preamble is injected above the module body, which makes a `__future__` import
+no longer the first statement and raises SyntaxError. The annotations below are
+simple (str/None) and need no future import.
 """
-from __future__ import annotations
 import re
 import sys
 from pathlib import Path

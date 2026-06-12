@@ -230,7 +230,9 @@ download_rat() {
     mkdir -p "$d"
     log "=== RAT (mRatBN7.2 / Ensembl 112) ==="
 
-    dl "https://ftp.ensembl.org/pub/release-112/fasta/rattus_norvegicus/dna/Rattus_norvegicus.mRatBN7.2.dna.primary_assembly.fa.gz" \
+    # NB: rat at Ensembl 112 has no combined primary_assembly FASTA (only per-chr);
+    # use dna.toplevel (whole assembly) instead.
+    dl "https://ftp.ensembl.org/pub/release-112/fasta/rattus_norvegicus/dna/Rattus_norvegicus.mRatBN7.2.dna.toplevel.fa.gz" \
        "${d}/mRatBN7.2.fa.gz"
     decompress_if_gz "${d}/mRatBN7.2.fa.gz" "${d}/mRatBN7.2.fa"
 

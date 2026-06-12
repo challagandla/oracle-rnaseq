@@ -14,6 +14,7 @@ species: "mouse"                            # human | mouse | rat (add more in s
 threads:
   fastqc: 4
   fastp: 8
+  fastq_screen: 8
   star: 24
   samtools: 8
   picard: 4
@@ -29,6 +30,19 @@ fastp:
   length_required: 36
   adapter_sequence: "AGATCGGAAGAGC"
   adapter_sequence_r2: "AGATCGGAAGAGC"
+
+# ---------- Cross-contamination screening (FastQ Screen) ----------
+# Aligns a random read subset against a panel of genomes (target species +
+# contaminants) to flag cross-species / cross-sample contamination. Results are
+# folded into the MultiQC report. The genome panel is not shipped with the repo;
+# build it once (downloads a pre-indexed Bowtie2 panel + writes the conf below):
+#   snakemake -s workflow/Snakefile --use-conda --cores 8 fastq_screen_genomes
+# Set enabled: false to skip screening (e.g. before the panel is built).
+fastq_screen:
+  enabled: false                            # set true once the genome panel is built
+  conf:    "resources/fastq_screen/FastQ_Screen_Genomes/fastq_screen.conf"
+  subset:  100000                           # reads sampled per library (0 = all)
+  aligner: "bowtie2"                        # bowtie2 | bowtie | bwa
 
 # ---------- Aligner ----------
 # STAR is the implemented production aligner. HISAT2 can be added later as a

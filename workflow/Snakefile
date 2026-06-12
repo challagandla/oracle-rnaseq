@@ -29,12 +29,23 @@ RESULTS = Path(config["results_dir"])
 def fastq_r1(wc): return SAMPLES.loc[wc.sample, "fastq_r1"]
 def fastq_r2(wc): return SAMPLES.loc[wc.sample, "fastq_r2"]
 
+# Cross-contamination (FastQ Screen) targets — empty when disabled in config,
+# so the panel-download step is never forced on users who opt out.
+def contamination_outputs():
+    if not config.get("fastq_screen", {}).get("enabled", False):
+        return []
+    return (
+        expand(str(RESULTS / "qc/fastq_screen/{sample}_R1_screen.txt"), sample=SAMPLE_IDS)
+        + expand(str(RESULTS / "qc/fastq_screen/{sample}_R2_screen.txt"), sample=SAMPLE_IDS)
+    )
+
 # ---------- Wildcard constraints ----------
 wildcard_constraints:
     sample = r"[A-Za-z0-9_]+"
 
 # ---------- Includes ----------
 include: "rules/01_qc_raw.smk"
+include: "rules/01b_fastq_screen.smk"
 include: "rules/02_align_star.smk"
 include: "rules/03_post_align_qc.smk"
 include: "rules/04_quant_featurecounts.smk"
@@ -60,12 +71,17 @@ rule all:
         RESULTS / "r_inputs/tx2gene.tsv",
         RESULTS / "multiqc/multiqc_report.html",
         RESULTS / "r_outputs/.done",
-        expand(RESULTS / "tracks/{sample}.bw", sample=SAMPLE_IDS)
+        expand(RESULTS / "tracks/{sample}.bw", sample=SAMPLE_IDS),
+        contamination_outputs()
 
 # ---------- Convenience phony targets ----------
 rule qc_raw:
     input:
         expand(RESULTS / "qc/fastqc_raw/{sample}_R1_fastqc.html", sample=SAMPLE_IDS)
+
+rule contamination:
+    input:
+        contamination_outputs()
 
 rule align_star:
     input:

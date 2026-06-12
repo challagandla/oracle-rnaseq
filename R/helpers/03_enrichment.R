@@ -37,13 +37,23 @@ run_go <- function(gene_ids, species_cfg, ont = "BP",
   ego <- enrichGO(gene = unique(conv$ENTREZID), OrgDb = species_cfg$orgdb,
                   ont = ont, pAdjustMethod = "BH",
                   pvalueCutoff = p, qvalueCutoff = q, readable = TRUE)
-  if (is.null(ego) || nrow(ego@result) == 0) return(NULL)
-  write.csv(as.data.frame(ego), paste0(out_prefix, "_GO_", ont, ".csv"), row.names = FALSE)
-  p_dot <- dotplot(ego, showCategory = 20,
-                   title = paste0("GO ", ont, " — ", basename(out_prefix))) +
-    scale_y_discrete(labels = function(x)
-      sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
-  ggsave(paste0(out_prefix, "_GO_", ont, "_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  # @result holds ALL tested terms; dotplot only renders significant ones.
+  # Guard on the significant count (what as.data.frame returns) so an empty
+  # plot doesn't crash ggplot's expand_limits ("replacement has length zero").
+  ego_df <- as.data.frame(ego)
+  if (is.null(ego) || nrow(ego_df) == 0) return(NULL)
+  write.csv(ego_df, paste0(out_prefix, "_GO_", ont, ".csv"), row.names = FALSE)
+  # Rendering is best-effort: the CSV (above) is the primary output. Some
+  # enrichplot/ggplot2 combinations error in scale expansion on degenerate axes
+  # ("replacement has length zero"); never let a plot failure lose the results.
+  tryCatch({
+    p_dot <- dotplot(ego, showCategory = 20,
+                     title = paste0("GO ", ont, " — ", basename(out_prefix))) +
+      scale_y_discrete(labels = function(x)
+        sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
+    ggsave(paste0(out_prefix, "_GO_", ont, "_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  }, error = function(e)
+    message("GO ", ont, " dotplot for ", out_prefix, " skipped: ", conditionMessage(e)))
   ego
 }
 
@@ -55,13 +65,19 @@ run_kegg <- function(gene_ids, species_cfg,
   if (is.null(conv) || nrow(conv) == 0) return(NULL)
   kk <- enrichKEGG(gene = unique(conv$ENTREZID), organism = species_cfg$kegg_org,
                    pvalueCutoff = p, qvalueCutoff = q, pAdjustMethod = "BH")
-  if (is.null(kk) || nrow(kk@result) == 0) return(NULL)
-  write.csv(as.data.frame(kk), paste0(out_prefix, "_KEGG.csv"), row.names = FALSE)
-  p_dot <- dotplot(kk, showCategory = 20,
-                   title = paste0("KEGG — ", basename(out_prefix))) +
-    scale_y_discrete(labels = function(x)
-      sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
-  ggsave(paste0(out_prefix, "_KEGG_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  # Guard on the significant count (see run_go) to avoid an empty dotplot crash.
+  kk_df <- as.data.frame(kk)
+  if (is.null(kk) || nrow(kk_df) == 0) return(NULL)
+  write.csv(kk_df, paste0(out_prefix, "_KEGG.csv"), row.names = FALSE)
+  # Best-effort rendering (see run_go) — keep the CSV even if the plot fails.
+  tryCatch({
+    p_dot <- dotplot(kk, showCategory = 20,
+                     title = paste0("KEGG — ", basename(out_prefix))) +
+      scale_y_discrete(labels = function(x)
+        sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
+    ggsave(paste0(out_prefix, "_KEGG_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  }, error = function(e)
+    message("KEGG dotplot for ", out_prefix, " skipped: ", conditionMessage(e)))
   kk
 }
 

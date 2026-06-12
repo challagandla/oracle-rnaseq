@@ -3,8 +3,11 @@
 featureCounts output has 6 metadata columns (Geneid Chr Start End Strand Length)
 then 1 count column per BAM. We extract Geneid + count, rename column to
 sample_id (the BAM stem), and outer-join across samples.
+
+Note: no `from __future__ import annotations` — Snakemake injects its `script:`
+preamble above the module body, so a `__future__` import would no longer be the
+first statement (SyntaxError). The single `-> None` annotation needs no future.
 """
-from __future__ import annotations
 import sys
 from pathlib import Path
 import pandas as pd
