@@ -3,41 +3,9 @@
 #   snakemake -s workflow/Snakefile -n --configfile config/config.yaml
 #   snakemake -s workflow/Snakefile --cores 32 --configfile config/config.yaml --use-conda
 
-import os
-import yaml
-import pandas as pd
-from pathlib import Path
-
 configfile: "config/config.yaml"
 
-# ---------- Species lookup ----------
-with open(config["species_yaml"]) as fh:
-    SPECIES_CFG = yaml.safe_load(fh)
-SPECIES = config["species"]
-REF = SPECIES_CFG[SPECIES]
-
-# ---------- Sample sheet ----------
-# Skip comment lines starting with '#'.
-SAMPLES = pd.read_csv(
-    config["samples_tsv"], sep="\t", dtype=str, comment="#"
-).set_index("sample_id", drop=False)
-SAMPLE_IDS = SAMPLES["sample_id"].tolist()
-
-RESULTS = Path(config["results_dir"])
-
-# ---------- Convenience accessors ----------
-def fastq_r1(wc): return SAMPLES.loc[wc.sample, "fastq_r1"]
-def fastq_r2(wc): return SAMPLES.loc[wc.sample, "fastq_r2"]
-
-# Cross-contamination (FastQ Screen) targets — empty when disabled in config,
-# so the panel-download step is never forced on users who opt out.
-def contamination_outputs():
-    if not config.get("fastq_screen", {}).get("enabled", False):
-        return []
-    return (
-        expand(str(RESULTS / "qc/fastq_screen/{sample}_R1_screen.txt"), sample=SAMPLE_IDS)
-        + expand(str(RESULTS / "qc/fastq_screen/{sample}_R2_screen.txt"), sample=SAMPLE_IDS)
-    )
+include: "common.smk"
 
 # ---------- Wildcard constraints ----------
 wildcard_constraints:
@@ -101,12 +69,13 @@ rule novel_transcripts:
 rule export_for_r:
     input:
         RESULTS / "r_inputs/counts.tsv",
-        RESULTS / "r_inputs/metadata.tsv"
+        RESULTS / "r_inputs/metadata.tsv",
+        RESULTS / "r_inputs/tx2gene.tsv",
+        RESULTS / "r_inputs/resolved_config.yaml"
 
 rule run_r:
     input:
-        RESULTS / "r_outputs/.done",
-        expand(RESULTS / "tracks/{sample}.bw", sample=SAMPLE_IDS)
+        RESULTS / "r_outputs/.done"
 
 rule multiqc:
     input:

@@ -8,7 +8,7 @@ species_yaml: config/species.yaml
 results_dir:  "results"
 
 # ---------- Species (key into species.yaml) ----------
-species: "mouse"                            # human | mouse | rat (add more in species.yaml)
+species: "human"                            # human | mouse | rat (must match downloaded references)
 
 # ---------- Threads ----------
 threads:
@@ -33,7 +33,7 @@ fastp:
 
 # ---------- Cross-contamination screening (FastQ Screen) ----------
 # Aligns a random read subset against a panel of genomes (target species +
-# contaminants) to flag cross-species / cross-sample contamination. Results are
+# contaminants) to flag cross-species or unexpected sequence contamination. Results are
 # folded into the MultiQC report. The genome panel is not shipped with the repo;
 # build it once (downloads a pre-indexed Bowtie2 panel + writes the conf below):
 #   snakemake -s workflow/Snakefile --use-conda --cores 8 fastq_screen_genomes
@@ -75,6 +75,7 @@ featurecounts:
   feature_type: "exon"
   attribute: "gene_id"                      # stable count key; enrichment maps ENSEMBL IDs below
   paired: true
+  require_both_ends_mapped: true              # featureCounts -B for paired-end fragments
   primary_only: true
   min_overlap: 1
   fraction_overlap: 0
@@ -108,18 +109,26 @@ de:
   # All variables must exist as columns in samples.tsv.
   design_formula: "~ condition"
 
+  # Biological factor used for reference-level, replication, and primary QC
+  # validation. It must be a categorical variable in design_formula.
+  primary_factor: "condition"
+
+  # Variables listed here remain numeric. Every other design variable is treated
+  # as categorical. Example: [age, rin].
+  continuous_covariates: []
+
   # Reference level for the primary factor (last term in design formula).
   # If null, R uses alphabetical first level. Set explicitly when you have
   # an obvious control (e.g. "CtrlY" or "WT").
   reference_level: "CtrlY"
 
-  # Optional batch-effect column to inspect/visualise/correct.
-  # null = none; otherwise the column name in samples.tsv.
+  # Optional batch-effect column to display in PCA. This does NOT adjust the DE
+  # model unless the same column is included in design_formula.
   batch_column: "batch"
 
   # Optional sva analysis to detect unmodelled batch / surrogate variables.
-  # If true and sva is installed, the R script reports + plots SVs and adds
-  # the most-significant SV to the design as `SV1 + SV2 + ...`.
+  # If true, count-aware SVA adds estimable SVs while preserving the original
+  # formula. A requested SVA failure stops the run instead of silently falling back.
   use_sva: false
 
   # If true, R script imports counts from results/salmon/*/quant.sf via tximport
@@ -168,5 +177,6 @@ enrichment:
   kegg_pvalue: 0.05
   kegg_qvalue: 0.2
   gsea_pvalue: 0.05
+  gsea_rank: "stat"                          # signed DESeq2 Wald statistic
   show_n_terms: 20
   run_up_down_separately: true               # do GO/KEGG on up and down sets too

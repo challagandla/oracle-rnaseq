@@ -27,5 +27,5 @@ rule multiqc_report:
     log: RESULTS / "logs/multiqc/multiqc.log"
     shell:
         r"""
-        multiqc -f -o {params.outdir} -n multiqc_report {params.scan} 2> {log}
+        multiqc -f -o {params.outdir:q} -n multiqc_report {params.scan:q} 2> {log:q}
         """

@@ -4,7 +4,7 @@
 # rewriting the conf placeholder to an absolute path.
 set -euo pipefail
 
-DEST="resources/fastq_screen"
+DEST="${1:-resources/fastq_screen}"
 BASE="https://www.bioinformatics.babraham.ac.uk/projects/fastq_screen/Genome_Data/FastQ_Screen_Genomes/"
 GENOMES_DIR="${DEST}/FastQ_Screen_Genomes"
 CONF="${GENOMES_DIR}/fastq_screen.conf"

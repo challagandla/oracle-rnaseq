@@ -50,6 +50,8 @@ dependencies:
   - ucsc-bedclip
   - ucsc-bedgraphtobigwig
   - ucsc-gtftogenepred
+  - ucsc-genepredtobed
+  - ucsc-liftover
 
   # ----- Scientific Python -----
   - numpy=1.26.*

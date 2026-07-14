@@ -13,21 +13,22 @@ rule fastqc_raw:
     log: RESULTS / "logs/fastqc_raw/{sample}.log"
     shell:
         r"""
-        mkdir -p {params.outdir}
-        fastqc -t {threads} -o {params.outdir} {input.r1} {input.r2} 2> {log}
+        outdir={params.outdir:q}
+        mkdir -p "$outdir"
+        fastqc -t {threads} -o "$outdir" {input.r1:q} {input.r2:q} 2> {log:q}
 
         # Derive FastQC's output stem robustly (.fastq.gz / .fq.gz / .fastq).
-        s1=$(basename {input.r1}); s1=${{s1%.fastq.gz}}; s1=${{s1%.fq.gz}}; s1=${{s1%.fastq}}
-        s2=$(basename {input.r2}); s2=${{s2%.fastq.gz}}; s2=${{s2%.fq.gz}}; s2=${{s2%.fastq}}
+        s1=$(basename {input.r1:q}); s1=${{s1%.fastq.gz}}; s1=${{s1%.fq.gz}}; s1=${{s1%.fastq}}
+        s2=$(basename {input.r2:q}); s2=${{s2%.fastq.gz}}; s2=${{s2%.fq.gz}}; s2=${{s2%.fastq}}
 
         # Fail loudly if FastQC did not produce the expected HTML — never '|| true'
-        test -f "{params.outdir}/${{s1}}_fastqc.html" || \
+        test -f "$outdir/${{s1}}_fastqc.html" || \
             {{ echo "ERROR: FastQC output missing for R1 (stem=${{s1}})" >&2; exit 1; }}
-        test -f "{params.outdir}/${{s2}}_fastqc.html" || \
+        test -f "$outdir/${{s2}}_fastqc.html" || \
             {{ echo "ERROR: FastQC output missing for R2 (stem=${{s2}})" >&2; exit 1; }}
 
-        mv "{params.outdir}/${{s1}}_fastqc.html" {output.r1_html} 2>>{log}
-        mv "{params.outdir}/${{s2}}_fastqc.html" {output.r2_html} 2>>{log}
+        mv "$outdir/${{s1}}_fastqc.html" {output.r1_html:q} 2>> {log:q}
+        mv "$outdir/${{s2}}_fastqc.html" {output.r2_html:q} 2>> {log:q}
         """
 
 rule fastp_trim:
@@ -50,11 +51,11 @@ rule fastp_trim:
     log: RESULTS / "logs/fastp/{sample}.log"
     shell:
         r"""
-        fastp -i {input.r1} -I {input.r2} \
-              -o {output.r1} -O {output.r2} \
-              --adapter_sequence {params.a1} --adapter_sequence_r2 {params.a2} \
+        fastp -i {input.r1:q} -I {input.r2:q} \
+              -o {output.r1:q} -O {output.r2:q} \
+              --adapter_sequence {params.a1:q} --adapter_sequence_r2 {params.a2:q} \
               --qualified_quality_phred {params.q} --length_required {params.l} \
               --detect_adapter_for_pe \
-              --json {output.json} --html {output.html} \
-              --thread {threads} 2> {log}
+              --json {output.json:q} --html {output.html:q} \
+              --thread {threads} 2> {log:q}
         """

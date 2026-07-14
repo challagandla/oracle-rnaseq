@@ -22,7 +22,7 @@ rule emit_metadata:
     shell:
         r"""
         # Drop comment lines, then write tab-separated metadata.
-        grep -v '^#' {input.sheet} > {output.meta} 2> {log}
+        grep -v '^#' {input.sheet:q} > {output.meta:q} 2> {log:q}
         """
 
 rule emit_tx2gene:
@@ -32,6 +32,20 @@ rule emit_tx2gene:
     output:
         tx2gene = RESULTS / "r_inputs/tx2gene.tsv"
     conda: "../envs/coreutils.yaml"
-    shell: "cp {input.tx2gene} {output.tx2gene}"
+    log: RESULTS / "logs/emit_tx2gene/emit.log"
+    shell: "cp {input.tx2gene:q} {output.tx2gene:q} 2> {log:q}"
+
+
+rule emit_resolved_config:
+    """Persist the fully merged config, including CLI config/overrides."""
+    input:
+        sources = CONFIG_SOURCES
+    output:
+        config = RESULTS / "r_inputs/resolved_config.yaml"
+    params:
+        digest = CONFIG_DIGEST
+    conda: "../envs/pandas.yaml"
+    log: RESULTS / "logs/emit_resolved_config/emit.log"
+    script: "../scripts/write_resolved_config.py"
 
 # NB: export_for_r convenience rule is declared in the main Snakefile.

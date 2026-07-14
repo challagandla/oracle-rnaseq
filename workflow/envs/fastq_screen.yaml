@@ -7,3 +7,7 @@ channels:
 dependencies:
   - fastq-screen=0.15.*
   - bowtie2=2.5.*
+  - wget
+  - coreutils
+  - sed
+  - grep

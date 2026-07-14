@@ -12,7 +12,13 @@ jobs:
 
       - name: Compile Python helper scripts
         run: |
-          python -m py_compile $(find workflow/scripts -name '*.py' | sort)
+          python -m py_compile $(find workflow/lib workflow/scripts -name '*.py' | sort)
+
+      - name: Install unit-test dependencies
+        run: python -m pip install pandas pyyaml
+
+      - name: Run deterministic unit tests
+        run: python -m unittest discover -s tests -v
 
       - name: Confirm expected entrypoints exist
         run: |
@@ -41,10 +47,13 @@ jobs:
             echo "ERROR: '|| true' swallows failures in a rule shell block"; exit 1
           fi
 
-      - name: Reference download script exists and is valid bash
+      - name: Shell entrypoints are valid Bash
         run: |
-          test -f resources/download_references.sh
-          bash -n resources/download_references.sh
+          for script in setup.sh setup_env.sh run.sh prepare_references.sh \
+                        resources/download_references.sh scripts/fetch_fastq_screen_genomes.sh; do
+            test -f "$script"
+            bash -n "$script"
+          done
 
   dag-dryrun:
     runs-on: ubuntu-latest

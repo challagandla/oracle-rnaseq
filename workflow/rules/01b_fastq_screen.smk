@@ -3,7 +3,7 @@
 # Aligns a random subset of each sample's raw reads against a panel of reference
 # genomes (the target species + common contaminants: other species, rRNA,
 # mitochondria, vectors, PhiX, adapters, ...). The per-library hit table flags
-# cross-species contamination, sample swaps, and unexpected sequence sources
+# cross-species contamination and unexpected sequence sources
 # *before* you trust the downstream counts. MultiQC ingests the *_screen.txt
 # tables (stage 08).
 #
@@ -33,7 +33,8 @@ rule fastq_screen:
     log: RESULTS / "logs/fastq_screen/{sample}.log"
     shell:
         r"""
-        mkdir -p {params.outdir}
+        outdir={params.outdir:q}
+        mkdir -p "$outdir"
 
         # Fail early, with an actionable message, if the panel is not set up.
         test -f "{params.conf}" || {{
@@ -44,25 +45,31 @@ rule fastq_screen:
             exit 1
         }}
 
-        fastq_screen --aligner {params.aligner} --conf {params.conf} \
+        tmpdir=$(mktemp -d "$outdir/.{wildcards.sample}.XXXXXX")
+        trap 'rm -rf "$tmpdir"' EXIT
+        mkdir -p "$tmpdir/r1" "$tmpdir/r2"
+
+        fastq_screen --aligner {params.aligner:q} --conf {params.conf:q} \
             --subset {params.subset} --threads {threads} \
-            --outdir {params.outdir} --force \
-            {input.r1} {input.r2} 2> {log}
+            --outdir "$tmpdir/r1" --force {input.r1:q} 2> {log:q}
+        fastq_screen --aligner {params.aligner:q} --conf {params.conf:q} \
+            --subset {params.subset} --threads {threads} \
+            --outdir "$tmpdir/r2" --force {input.r2:q} 2>> {log:q}
 
         # FastQ Screen names outputs after the input stem (drops .fastq[.gz]/.fq[.gz]).
         # Canonicalise to the per-sample R1/R2 targets so they are deterministic.
-        s1=$(basename {input.r1}); s1=${{s1%.gz}}; s1=${{s1%.fastq}}; s1=${{s1%.fq}}
-        s2=$(basename {input.r2}); s2=${{s2%.gz}}; s2=${{s2%.fastq}}; s2=${{s2%.fq}}
+        s1=$(basename {input.r1:q}); s1=${{s1%.gz}}; s1=${{s1%.fastq}}; s1=${{s1%.fq}}
+        s2=$(basename {input.r2:q}); s2=${{s2%.gz}}; s2=${{s2%.fastq}}; s2=${{s2%.fq}}
 
-        test -f "{params.outdir}/${{s1}}_screen.txt" || \
+        test -f "$tmpdir/r1/${{s1}}_screen.txt" || \
             {{ echo "ERROR: FastQ Screen output missing for R1 (stem=${{s1}})" >&2; exit 1; }}
-        test -f "{params.outdir}/${{s2}}_screen.txt" || \
+        test -f "$tmpdir/r2/${{s2}}_screen.txt" || \
             {{ echo "ERROR: FastQ Screen output missing for R2 (stem=${{s2}})" >&2; exit 1; }}
 
-        mv "{params.outdir}/${{s1}}_screen.txt"  {output.r1_txt}
-        mv "{params.outdir}/${{s2}}_screen.txt"  {output.r2_txt}
-        mv "{params.outdir}/${{s1}}_screen.html" {output.r1_html}
-        mv "{params.outdir}/${{s2}}_screen.html" {output.r2_html}
+        mv "$tmpdir/r1/${{s1}}_screen.txt"  {output.r1_txt:q}
+        mv "$tmpdir/r2/${{s2}}_screen.txt"  {output.r2_txt:q}
+        mv "$tmpdir/r1/${{s1}}_screen.html" {output.r1_html:q}
+        mv "$tmpdir/r2/${{s2}}_screen.html" {output.r2_html:q}
         """
 
 rule fastq_screen_genomes:
@@ -78,6 +85,6 @@ rule fastq_screen_genomes:
     log: RESULTS / "logs/fastq_screen/get_genomes.log"
     shell:
         r"""
-        mkdir -p {params.outdir}
-        fastq_screen --get_genomes --outdir {params.outdir} 2> {log}
+        mkdir -p {params.outdir:q}
+        bash scripts/fetch_fastq_screen_genomes.sh {params.outdir:q} > {log:q} 2>&1
         """

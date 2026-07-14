@@ -7,6 +7,7 @@ rule star_align:
         gtf = REF["gtf"]
     output:
         bam = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam",
+        bai = RESULTS / "bam/{sample}.Aligned.sortedByCoord.out.bam.bai",
         sj  = RESULTS / "bam/{sample}.SJ.out.tab",
         log_final = RESULTS / "bam/{sample}.Log.final.out",
         chim = RESULTS / "bam/{sample}.Chimeric.out.junction"
@@ -15,18 +16,20 @@ rule star_align:
         twopass = config["star"]["twopass_mode"],
         cfg = config["star"]
     threads: config["threads"]["star"]
+    resources:
+        mem_mb = int(config["star"]["limitBAMsortRAM"] / 1_000_000) + 4000
     conda: "../envs/star.yaml"
     log: RESULTS / "logs/star/{sample}.log"
     shell:
         r"""
         STAR \
             --runThreadN {threads} \
-            --genomeDir {input.idx} \
-            --readFilesIn {input.r1} {input.r2} \
+            --genomeDir {input.idx:q} \
+            --readFilesIn {input.r1:q} {input.r2:q} \
             --readFilesCommand zcat \
             --twopassMode {params.twopass} \
-            --sjdbGTFfile {input.gtf} \
-            --outFileNamePrefix {params.prefix} \
+            --sjdbGTFfile {input.gtf:q} \
+            --outFileNamePrefix {params.prefix:q} \
             --outSAMtype {params.cfg[outSAMtype]} \
             --outSAMstrandField {params.cfg[outSAMstrandField]} \
             --outSAMunmapped {params.cfg[outSAMunmapped]} \
@@ -40,9 +43,8 @@ rule star_align:
             --chimSegmentMin {params.cfg[chimSegmentMin]} \
             --chimOutType {params.cfg[chimOutType]} \
             --limitBAMsortRAM {params.cfg[limitBAMsortRAM]} \
-            2> {log}
-        samtools index -@ {threads} {output.bam}
+            2> {log:q}
+        samtools index -@ {threads} -o {output.bai:q} {output.bam:q}
         # touch any expected outputs the run may not have produced
-        [ -e {output.chim} ] || touch {output.chim}
+        [ -e {output.chim:q} ] || touch {output.chim:q}
         """
-

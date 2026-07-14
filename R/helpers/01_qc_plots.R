@@ -3,13 +3,16 @@
 # QC plotting helpers — library size, PCA (coloured by condition + batch),
 # sample-distance, dispersion, Cook's distance.
 
-plot_library_size <- function(dds, outdir) {
+plot_library_size <- function(dds, outdir, group) {
+  if (!group %in% colnames(colData(dds)))
+    stop("Library-size grouping column is absent from colData: ", group)
   df <- data.frame(sample = colnames(dds),
-                   libsize = colSums(counts(dds)),
-                   condition = colData(dds)[[1]])
-  p <- ggplot(df, aes(x = reorder(sample, libsize), y = libsize, fill = condition)) +
+                   assigned_counts = colSums(counts(dds)),
+                   group = colData(dds)[[group]])
+  p <- ggplot(df, aes(x = reorder(sample, assigned_counts), y = assigned_counts, fill = group)) +
     geom_col() + coord_flip() +
-    labs(title = "Library size (raw reads per sample)", x = NULL, y = "raw reads") +
+    labs(title = "Assigned gene counts per sample", x = NULL,
+         y = "featureCounts/tximport gene counts", fill = group) +
     theme_bw()
   ggsave(file.path(outdir, "QC_library_size.png"), p, width = 8, height = 6, dpi = 200)
   invisible(p)
@@ -71,8 +74,13 @@ plot_ma <- function(res, outfile, padj_cutoff = 0.05) {
 plot_pvalue_histogram <- function(res, outfile) {
   # Healthy p-value histograms are roughly uniform with a spike near 0.
   # U-shape or hill-shape suggests model misspecification (batch, confounders).
+  values <- res$pvalue[is.finite(res$pvalue)]
+  if (length(values) == 0) {
+    message("P-value histogram skipped: no finite p-values")
+    return(invisible(NULL))
+  }
   png(outfile, width = 900, height = 600, res = 130)
-  hist(res$pvalue, breaks = 50, col = "steelblue",
+  hist(values, breaks = 50, col = "steelblue",
        main = "Raw p-value distribution", xlab = "p-value",
        sub = "uniform + small spike near 0 = healthy")
   dev.off()
