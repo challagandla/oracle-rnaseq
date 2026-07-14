@@ -232,8 +232,19 @@ small end-to-end run.
 - [Concise run guide](docs/HOW_TO_RUN.md)
 - [Best-practice checklist](docs/BEST_PRACTICES.md)
 
-## License and contact
+## License and usage
 
-MIT — see [LICENSE](LICENSE).
+The pipeline's own code is MIT — see [LICENSE](LICENSE). It bundles no
+third-party source code or reference data; tools are installed through Conda and
+references are downloaded at run time. See
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the dependency and data
+license breakdown.
+
+KEGG pathway data and UCSC command-line tools have commercial-use restrictions.
+Academic and non-commercial users should cite the relevant sources. Commercial
+users must obtain the applicable licenses or replace/disable those components as
+described in the third-party license notice.
+
+## Contact
 
 Anil Challagandla — challagandla.anil@gmail.com
