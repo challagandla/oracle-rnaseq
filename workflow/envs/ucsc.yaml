@@ -6,3 +6,5 @@ channels:
   - nodefaults
 dependencies:
   - ucsc-gtftogenepred
+  - ucsc-genepredtobed
+  - ucsc-liftover

@@ -6,3 +6,4 @@ channels:
 dependencies:
   - coreutils
   - grep
+  - gzip

@@ -1,3 +1,9 @@
+# Local pipeline inputs and outputs
+instructions/
+data/
+cohorts/
+results/
+
 # Python / VS Code
 __pycache__/
 *.py[cod]
@@ -13,7 +19,6 @@ __pycache__/
 
 # Snakemake state
 .snakemake/
-results/
 .snakemake.log
 
 # R session / cache / renv library (lockfile IS committed; library is not)
@@ -44,7 +49,7 @@ renv/python/
 *.npz
 *.pkl
 *.gtf.gz
-data/
+
 resources/*
 !resources/download_references.sh
 references/
@@ -67,3 +72,9 @@ desktop.ini
 # Logs
 logs/
 *.log
+
+# Local project-specific configs (not part of the template)
+project_local/
+log.txt
+.gitignore.bak-*
+.cache/

@@ -4,7 +4,8 @@
 rule stringtie_per_sample:
     input:
         bam = RESULTS / "bam/{sample}.markdup.bam",
-        gtf = REF["gtf"]
+        gtf = REF["gtf"],
+        strand_summary = RESULTS / "qc/strandedness.tsv"
     output:
         gtf = RESULTS / "stringtie/{sample}/transcripts.gtf"
     params:
@@ -18,11 +19,19 @@ rule stringtie_per_sample:
     log: RESULTS / "logs/stringtie/{sample}.log"
     shell:
         r"""
-        stringtie {input.bam} -G {input.gtf} -o {output.gtf} \
+        strand_label=$(awk -F '\t' -v sample="{wildcards.sample}" \
+            '$1 == sample {{print $2; exit}}' {input.strand_summary:q})
+        case "$strand_label" in
+            forward) strand="--fr" ;;
+            reverse) strand="--rf" ;;
+            unstranded) strand="" ;;
+            *) echo "ERROR: missing or invalid StringTie strand call for {wildcards.sample}: $strand_label" >&2; exit 1 ;;
+        esac
+        stringtie {input.bam:q} -G {input.gtf:q} -o {output.gtf:q} \
             -p {threads} \
             -f {params.min_iso} -m {params.min_len} \
             -a {params.min_anchor} -j {params.min_junc_cov} \
-            {params.conservative} 2> {log}
+            {params.conservative} $strand 2> {log:q}
         """
 
 rule stringtie_merge:
@@ -38,9 +47,9 @@ rule stringtie_merge:
     log: RESULTS / "logs/stringtie/merge.log"
     shell:
         r"""
-        printf '%s\n' {input.gtfs} > {output.gtf_list}
-        stringtie --merge -G {input.ref_gtf} -o {output.gtf} \
-            -p {threads} {output.gtf_list} 2> {log}
+        printf '%s\n' {input.gtfs:q} > {output.gtf_list:q}
+        stringtie --merge -G {input.ref_gtf:q} -o {output.gtf:q} \
+            -p {threads} {output.gtf_list:q} 2> {log:q}
         """
 
 rule gffcompare:
@@ -58,5 +67,5 @@ rule gffcompare:
     log: RESULTS / "logs/gffcompare/gffcompare.log"
     shell:
         r"""
-        gffcompare -r {input.ref} -o {params.prefix} {input.merged} 2> {log}
+        gffcompare -r {input.ref:q} -o {params.prefix:q} {input.merged:q} 2> {log:q}
         """

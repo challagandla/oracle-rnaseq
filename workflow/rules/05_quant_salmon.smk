@@ -20,13 +20,13 @@ rule salmon_quant:
     log: RESULTS / "logs/salmon/{sample}.log"
     shell:
         r"""
-        salmon quant -i {input.idx} -l {params.libtype} \
-            -1 {input.r1} -2 {input.r2} \
+        salmon quant -i {input.idx:q} -l {params.libtype:q} \
+            -1 {input.r1:q} -2 {input.r2:q} \
             -p {threads} \
             --numBootstraps {params.nboot} \
             --validateMappings {params.gc} {params.sb} \
-            -o {params.outdir} 2> {log}
+            -o {params.outdir:q} 2> {log:q}
         # Salmon writes meta_info.json under aux_info/. Fail loudly if absent —
         # a missing meta file means the quant did not complete correctly.
-        cp {params.outdir}/aux_info/meta_info.json {output.meta} 2>>{log}
+        cp {params.outdir:q}/aux_info/meta_info.json {output.meta:q} 2>> {log:q}
         """

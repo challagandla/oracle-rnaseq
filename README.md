@@ -1,176 +1,249 @@
 # ORACLE RNA-seq pipeline
 
-End-to-end RNA-seq processing — paired-end FASTQ in, DESeq2-ready count matrix + DE results + GO/KEGG/GSEA in. Splice-aware alignment, novel transcript discovery, multi-species (human / mouse / rat), reproducible via Snakemake + conda/mamba.
+ORACLE is an end-to-end workflow for **paired-end bulk RNA-seq**. It starts with
+FASTQ files and produces quality-control reports, aligned reads, gene-level
+counts, differential-expression results, pathway enrichment, genome-browser
+tracks, and exploratory transcript assemblies.
 
-> Companion to the ORACLE program. Self-contained — can be used standalone for any RNA-seq project.
+The workflow supports human, mouse, and rat references and runs through
+Snakemake with isolated Conda environments. New users should begin with the
+[complete tutorial](TUTORIAL.md); experienced users can use the short
+[run guide](docs/HOW_TO_RUN.md).
 
-✅ **New here? Start with the [step-by-step tutorial →](TUTORIAL.md)**
+## Scope
 
-## What this pipeline does
+This pipeline is designed for:
 
-```
-FASTQ (paired-end)
-  │
-  │  01 FastQC + fastp                  Read QC, adapter/quality trim
-  ▼
+- paired-end bulk RNA-seq;
+- replicated, metadata-driven differential-expression experiments;
+- human, mouse, or rat reference genomes;
+- gene-level DESeq2 analysis from featureCounts or Salmon/tximport; and
+- GO, KEGG, and preranked GSEA interpretation.
+
+It does **not** currently implement single-end processing, single-cell RNA-seq,
+transcript-level differential expression, differential transcript usage, or
+within-species sample-identity testing. Salmon produces transcript estimates,
+but the implemented DE path summarizes them to genes. StringTie assemblies are
+exploratory annotations, not a transcript-level statistical test.
+
+## Workflow
+
+```text
+paired-end FASTQ
+  |
+  |-- 01  FastQC + fastp                    raw-read QC and trimming
+  |-- 01b FastQ Screen, optional/default-off genome-panel screening
+  v
 trimmed FASTQ
-  │
-  │  02 STAR --twopassMode Basic        Splice-aware alignment (novel junctions allowed)
-  ▼
-sorted BAM (+ junctions, chimeric)
-  │
-  │  03 MarkDup + RSeQC + Qualimap +    Post-alignment QC:
-  │     Picard CollectRnaSeqMetrics     duplication, strandedness, 5'/3' bias,
-  │     + samtools flagstat             gene body coverage, mapping rate
-  │
-  ├──▶ 04 featureCounts                 Gene-level read counts (DESeq2-ready)
-  │
-  ├──▶ 05 Salmon (optional)             Transcript-level quants (isoform DE / tximport)
-  │
-  ├──▶ 06 StringTie + gffcompare        Novel transcript assembly + annotation
-  │
-  ├──▶ 07 export_for_r.py               counts.tsv + tx2gene.tsv + metadata.tsv → R/
-  │
-  ├──▶ 08 MultiQC                       Aggregate HTML report
-  │
-  └──▶ 09 deseq2_pipeline.R             DESeq2 + lfcShrink + GO + KEGG + GSEA + plots
+  |
+  |-- 02  STAR two-pass alignment
+  v
+coordinate-sorted BAM
+  |
+  |-- 03  duplicate marking, RSeQC, Picard, Qualimap, preseq, flagstat
+  |        + confidence-aware strandedness inference
+  |
+  |-- 04  featureCounts                     gene-level counts
+  |-- 05  Salmon                            transcript estimates; optional DE source
+  |-- 06  StringTie + gffcompare            strand-aware exploratory assembly
+  |-- 07  export_for_r                      counts, metadata, tx2gene, resolved config
+  |-- 08  MultiQC                           aggregate QC report
+  `-- 09  DESeq2 + shrinkage + GO/KEGG/GSEA
 ```
 
-## Why these choices
+Important safeguards include:
 
-| Step | Tool | Why |
-|---|---|---|
-| Alignment | **STAR 2.7+** with `--twopassMode Basic` | Splice-aware, novel junctions; two-pass mode auto-rebuilds index with discovered junctions for accurate quantification. |
-| Strandedness | **RSeQC `infer_experiment.py`** auto-detect | Wrong strand setting silently halves your counts — auto-inferring removes that risk. |
-| Counts | **featureCounts (Subread)** | Fastest accurate gene-level counter; output is exactly what DESeq2 / edgeR expect. |
-| Transcript quant | **Salmon** (selective alignment) | Bias-corrected, fast; the right input for isoform-level DE via tximport / DRIMSeq. |
-| Novel transcripts | **StringTie 2 + StringTie --merge + gffcompare** | De novo transcript assembly per sample, merged to a unified annotation, then compared to reference. |
-| Post-align QC | **Qualimap rnaseq + RSeQC + Picard CollectRnaSeqMetrics** | Three orthogonal QC views; MultiQC aggregates them. |
-| Workflow | **Snakemake 8.x** | Same orchestrator as the rest of the ORACLE program; reproducible DAG. |
-| Env | **mamba/micromamba + conda-forge + bioconda** | Pinned `environment.yml` and generated `environment.lock.yml` for reproducibility. |
-| DE | **DESeq2 + `lfcShrink(type="ashr")`** | Shrinkage gives stable rankings; the bare `log2FoldChange` is biased high at low counts. |
-| Enrichment | **clusterProfiler + fgsea** | Over-representation (GO/KEGG) and preranked GSEA, multi-species via OrgDb auto-dispatch. |
+- strict validation of sample IDs, FASTQ pairs, design variables, reference
+  levels, comparisons, replicate structure, and design-matrix rank;
+- a fully resolved configuration saved with the results and passed unchanged to
+  the R analysis;
+- confidence-aware strand inference: ambiguous automatic calls stop the run
+  instead of silently becoming unstranded;
+- paired-fragment featureCounts settings that require both mates and exclude
+  chimeric pairs (`-B -C`);
+- fail-closed Salmon selection: requesting Salmon counts cannot silently fall
+  back to featureCounts;
+- shrinkage that must succeed rather than silently returning unshrunk effects;
+- GO/KEGG over-representation tests using the tested-gene universe; and
+- GSEA ranked by the signed Wald statistic by default.
 
-## Species supported
-
-Configured in `config/species.yaml` — switch by changing one config field.
-
-| Species | STAR index | featureCounts GTF | OrgDb (R) | KEGG org code |
-|---|---|---|---|---|
-| Human | GRCh38 / GENCODE v46 | Gencode v46 primary | `org.Hs.eg.db` | `hsa` |
-| Mouse | GRCm39 / GENCODE vM34 | Gencode vM34 primary | `org.Mm.eg.db` | `mmu` |
-| Rat   | mRatBN7.2 / Ensembl 112 | Ensembl 112 | `org.Rn.eg.db` | `rno` |
-
-Adding a fourth species is a single config-block addition.
-
-## Layout
-
-```
-oracle-rnaseq/
-├── Snakefile                         # root wrapper → workflow/Snakefile
-├── README.md, LICENSE, CITATION.cff, .gitignore, .gitattributes
-├── environment.yml, setup_env.sh
-├── config/
-│   ├── config.yaml                  # pipeline parameters
-│   ├── samples.tsv                  # sample sheet
-│   └── species.yaml                 # per-species reference paths
-├── workflow/
-│   ├── Snakefile
-│   ├── rules/
-│   │   ├── 01_qc_raw.smk            # FastQC + fastp
-│   │   ├── 02_align_star.smk        # STAR two-pass
-│   │   ├── 03_post_align_qc.smk     # MarkDup + RSeQC + Qualimap + Picard
-│   │   ├── 04_quant_featurecounts.smk
-│   │   ├── 05_quant_salmon.smk
-│   │   ├── 06_stringtie.smk         # novel transcript discovery + merge + gffcompare
-│   │   ├── 07_export_for_r.smk
-│   │   ├── 08_multiqc.smk
-│   │   └── 09_run_r.smk
-│   ├── envs/                       # per-rule conda envs (enable with --use-conda)
-│   └── scripts/
-│       ├── utils.py
-│       ├── infer_strandedness.py
-│       └── make_counts_for_r.py
-├── R/
-│   ├── deseq2_pipeline.R            # DESeq2 + GO/KEGG/GSEA
-│   └── helpers/
-│       ├── 00_pkg_mgmt.R
-│       ├── 01_qc_plots.R
-│       ├── 02_de_helpers.R
-│       ├── 03_enrichment.R
-│       └── 04_species_config.R
-├── docs/
-│   ├── BEST_PRACTICES.md
-│   ├── R_SCRIPT_AUDIT.md
-│   └── HOW_TO_RUN.md
-├── .vscode/
-└── scripts/git_bootstrap.ps1
-```
-
-## Download references
-
-Build genomes + indexes before the first run:
+## Quick start
 
 ```bash
-mamba activate oracle-rnaseq
-bash resources/download_references.sh human    # or: human mouse rat
+git clone https://github.com/challagandla/oracle-rna-seq.git
+cd oracle-rna-seq
+
+bash setup.sh
+bash prepare_references.sh human
+
+# Replace the template rows and review the full analysis design.
+${EDITOR:-nano} config/samples.tsv
+${EDITOR:-nano} config/config.yaml
+
+bash run.sh --dry-run
+bash run.sh --cores 8
 ```
 
-The Picard refFlat is built automatically per-run (`make_refflat`).
+Do not treat the quick start as permission to skip experimental-design review.
+Before the dry run, confirm that biological replicates are independent, batches
+are not confounded with the comparison, and every modeled variable is recorded
+correctly in the sample sheet. The tutorial provides a full preflight.
 
-## Install
+## Installation
+
+`setup.sh` uses an existing Conda installation or installs a checksum-verified
+Miniforge release without editing shell startup files. It creates the small
+`oracle-rna-runner` environment and smoke-tests the 17 rule environments under
+`workflow/envs/`.
 
 ```bash
-# Conda/mamba environment, including R + Bioconductor packages
-bash setup_env.sh
-mamba activate oracle-rnaseq
+bash setup.sh                 # install runner and rule environments
+bash setup.sh --check         # verify an existing installation
+bash setup.sh --runner-only   # install the runner; create rule envs on demand
 ```
 
-## Run
+No shell activation is required. `run.sh` locates the runner, selects the
+appropriate Snakemake Conda-deployment option, and prevents personal R/Python
+library overrides from leaking into the analysis. The environment YAML files
+are the declared software specifications; they are not exact platform-specific
+lockfiles.
+
+Reference indexing is resource intensive. A mammalian STAR index commonly needs
+tens of gigabytes of RAM and the complete reference plus indexes needs
+substantial disk space. Actual requirements depend on the assembly and local
+Conda package cache.
+
+## Required inputs
+
+`config/samples.tsv` must contain one row per biological library and these
+columns:
+
+```text
+sample_id    fastq_r1    fastq_r2
+```
+
+Add every variable used by the statistical model, such as `condition`, `batch`,
+`donor`, `sex`, or `age`. Categorical and continuous variables are declared
+explicitly in `config/config.yaml`; numeric-looking category codes must not be
+allowed to change meaning accidentally.
+
+Set `de.primary_factor` to the main categorical factor of interest. It anchors
+the reference level and is the default factor for comparisons that omit one.
+
+The checked-in configuration defaults to human. Build matching references with:
 
 ```bash
-mamba activate oracle-rnaseq
-
-# Inspect the DAG from repository root
-snakemake -s workflow/Snakefile -n --configfile config/config.yaml
-
-# Full pipeline
-snakemake -s workflow/Snakefile --cores 32 --configfile config/config.yaml --use-conda
-
-# Just the upstream (stop after counts ready for R)
-snakemake -s workflow/Snakefile --cores 32 export_for_r --configfile config/config.yaml
-
-# Just the R analysis (if counts already exist)
-snakemake -s workflow/Snakefile --cores 4 run_r --configfile config/config.yaml
+bash prepare_references.sh human
 ```
 
-## Important configuration notes
+Use `mouse` or `rat` only after selecting the same species in
+`config/config.yaml`. Reference paths are defined in `config/species.yaml`.
 
-- `featurecounts.attribute` defaults to `gene_id`, so enrichment defaults to `enrichment.gene_id_type: ENSEMBL`.
-- If you change `featurecounts.attribute` to `gene_name`, also set `enrichment.gene_id_type: SYMBOL`.
-- STAR is the implemented production aligner. HISAT2 is installed for future extension/manual use but is not an active Snakemake branch yet.
+## Optional FastQ Screen
 
-## Two ways to provide software
+FastQ Screen is disabled by default because its reference panel is large and is
+not shipped with the repository. To use it:
 
-1. **One monolithic env (simplest):** `bash setup_env.sh` builds the full `environment.yml` and you run with everything on `PATH` — no `--use-conda`.
-2. **Per-rule conda envs (most reproducible):** each rule declares its own small env under `workflow/envs/`. Add `--use-conda` to the `snakemake` command and Snakemake creates/activates the right env per rule. This is what `--lint` recommends and what makes the workflow portable to any machine.
+```bash
+bash run.sh --cores 8 fastq_screen_genomes
+# Then set fastq_screen.enabled: true in config/config.yaml.
+bash run.sh --cores 8 contamination
+```
 
-## License & usage
+It can reveal reads matching other species, rRNA, vectors, PhiX, or other panel
+references. It cannot establish that a human sample belongs to a particular
+human donor and therefore cannot rule out within-species sample swaps.
 
-The pipeline's **own code is MIT** — see [`LICENSE`](LICENSE).
+## Common commands
 
-It bundles no third-party source code or reference data; all tools are installed via conda and all
-references are downloaded at run time, so the MIT license is unaffected by the (including GPL)
-licenses of the tools it orchestrates. Full tool/data license breakdown:
-[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+```bash
+bash run.sh --dry-run
+bash run.sh --cores 16
+bash run.sh --cores 16 --rerun-incomplete
 
-> ⚠️ **Two content licenses restrict commercial use:**
-> - **KEGG** (used by `enrichKEGG`/`gseKEGG`/`pathview`) is © Kanehisa Laboratories — free for
->   **academic / non-commercial** use; **commercial use requires a license**.
-> - **UCSC tools** (`gtfToGenePred`) are free for academic/non-profit; commercial use requires a UCSC license.
->
-> For academic/non-commercial research, just cite the sources. For commercial use, obtain those
-> licenses or disable the KEGG step (GO-only enrichment is unrestricted) and the UCSC refFlat step.
+bash run.sh --cores 8 qc_raw
+bash run.sh --cores 8 contamination
+bash run.sh --cores 16 align_star
+bash run.sh --cores 16 quant
+bash run.sh --cores 16 novel_transcripts
+bash run.sh --cores 8 export_for_r
+bash run.sh --cores 4 run_r
+bash run.sh --cores 8 multiqc
+
+bash run.sh --cores 8 --configfile path/to/project-config.yaml
+```
+
+`export_for_r` materializes the gene-count matrix, metadata, transcript-to-gene
+map, and resolved configuration. `run_r` runs the statistical stage and does not
+require bigWig generation. When `de.use_salmon: true`, it also requires each
+configured sample's completed `quant.sf`.
+
+## Main outputs
+
+- `results/multiqc/multiqc_report.html` — aggregate technical QC.
+- `results/qc/strandedness.tsv` — per-sample strand fractions, calls, and
+  confidence information.
+- `results/r_inputs/` — the exact inputs handed to the statistical analysis,
+  including `resolved_config.yaml`.
+- `results/r_outputs/DE_<comparison>.csv` — complete per-gene DESeq2 result for
+  each configured comparison.
+- `results/r_outputs/analysis_summary.csv` — comparison-level summary.
+- `results/r_outputs/design_matrix.tsv` and `metadata_used.tsv` — the validated
+  model matrix and ordered metadata actually analyzed.
+- `results/r_outputs/results_names.txt` and `count_source.txt` — resolved DESeq2
+  result names and the featureCounts or Salmon/tximport source.
+- `results/r_outputs/sessionInfo.txt` — R and package session record.
+- `results/stringtie/gffcompare.*` — exploratory assembled-transcript comparison.
+- `results/tracks/<sample>.bw` — normalized genome-browser coverage.
+
+The R rule log captures both standard output and errors. A completed command is
+only the start of interpretation: review MultiQC and sample-level diagnostics
+before trusting differential-expression or enrichment results.
+
+## Interpreting DE results
+
+`padj` controls the false-discovery rate across the tested genes. The configured
+absolute log2-fold-change cutoff is a separate biological effect-size screen; it
+does not change the null hypothesis tested by DESeq2. Report both the adjusted
+p-value and effect size, and inspect expression/QC context rather than reducing
+the result to a binary label.
+
+GO/KEGG over-representation analysis uses all tested, mappable genes as the
+background. GSEA uses the signed Wald statistic by default and asks whether a
+gene set is concentrated toward either end of the full ranked list. Neither
+method proves pathway activation or causality.
+
+## Supported species
+
+| Species | Assembly/annotation | OrgDb | KEGG code |
+|---|---|---|---|
+| Human | GRCh38 / GENCODE v46 | `org.Hs.eg.db` | `hsa` |
+| Mouse | GRCm39 / GENCODE vM34 | `org.Mm.eg.db` | `mmu` |
+| Rat | mRatBN7.2 / Ensembl 112 | `org.Rn.eg.db` | `rno` |
+
+Adding another species requires more than a path block: add reference metadata,
+download/index logic, the correct OrgDb package to the DE environment, KEGG and
+identifier mappings, then validate reference preparation, DAG resolution, and a
+small end-to-end run.
+
+## Documentation
+
+- [Complete beginner-to-advanced tutorial](TUTORIAL.md)
+- [Concise run guide](docs/HOW_TO_RUN.md)
+- [Best-practice checklist](docs/BEST_PRACTICES.md)
+
+## License and usage
+
+The pipeline's own code is MIT — see [LICENSE](LICENSE). It bundles no
+third-party source code or reference data; tools are installed through Conda and
+references are downloaded at run time. See
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for the dependency and data
+license breakdown.
+
+KEGG pathway data and UCSC command-line tools have commercial-use restrictions.
+Academic and non-commercial users should cite the relevant sources. Commercial
+users must obtain the applicable licenses or replace/disable those components as
+described in the third-party license notice.
 
 ## Contact
 

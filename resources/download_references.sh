@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Download and index reference genomes for the ORACLE RNA-seq pipeline.
 # Usage:
-#   bash resources/download_references.sh human           # one species
-#   bash resources/download_references.sh human mouse rat # multiple
-#   THREADS=16 bash resources/download_references.sh human
+#   bash prepare_references.sh human           # one species
+#   bash prepare_references.sh human mouse rat # multiple
+#   THREADS=16 bash prepare_references.sh human
 #
 # Produces under resources/<species>/:
 #   genome FASTA, GTF, transcripts FASTA, chrom sizes, BED12,
@@ -21,56 +21,66 @@ log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 # ---------- dependency check ----------
-for cmd in wget samtools STAR salmon python3 gtfToGenePred genePredToBed; do
-    command -v "$cmd" >/dev/null 2>&1 || die "'$cmd' not found — activate the conda env first."
+for cmd in wget gzip samtools STAR salmon python3 gtfToGenePred genePredToBed liftOver; do
+    command -v "$cmd" >/dev/null 2>&1 || die "'$cmd' not found — run bash setup.sh, then use prepare_references.sh."
 done
 
 # ---------- helpers ----------
 dl() {
-    local url="$1" dest="$2"
-    if [[ -f "$dest" ]]; then
+    local url="$1" dest="$2" part="${2}.part"
+    if [[ -s "$dest" ]]; then
         log "  already present: $dest"
     else
         log "  downloading $url"
-        wget -q --show-progress -O "$dest" "$url"
+        wget -c -q --show-progress -O "$part" "$url"
+        [[ -s "$part" ]] || die "Download produced an empty file: $url"
+        mv -f -- "$part" "$dest"
     fi
 }
 
 decompress_if_gz() {
-    local gz="$1" out="$2"
-    if [[ -f "$out" ]]; then
+    local gz="$1" out="$2" part="${2}.part"
+    if [[ -s "$out" ]]; then
         log "  already decompressed: $out"
         return
     fi
+    gzip -t "$gz" || die "Compressed reference is incomplete or corrupt; remove it and rerun: $gz"
     log "  decompressing $gz"
-    gunzip -c "$gz" > "$out"
+    gzip -dc "$gz" > "$part"
+    [[ -s "$part" ]] || die "Decompression produced an empty file: $gz"
+    mv -f -- "$part" "$out"
 }
 
 make_chromsizes() {
-    local fa="$1" out="$2"
-    [[ -f "$out" ]] && { log "  chrom.sizes already present"; return; }
+    local fa="$1" out="$2" part="${2}.part"
+    [[ -s "$out" ]] && { log "  chrom.sizes already present"; return; }
     samtools faidx "$fa"
-    cut -f1,2 "${fa}.fai" > "$out"
+    cut -f1,2 "${fa}.fai" > "$part"
+    [[ -s "$part" ]] || die "Could not derive chromosome sizes from $fa"
+    mv -f -- "$part" "$out"
     log "  chrom.sizes written: $out"
 }
 
 make_bed12() {
     local gtf="$1" out="$2"
-    [[ -f "$out" ]] && { log "  BED12 already present"; return; }
-    local tmp
-    tmp=$(mktemp /tmp/refgp_XXXXXX.gp)
-    gtfToGenePred -genePredExt "$gtf" "$tmp"
-    genePredToBed "$tmp" "$out"
-    rm -f "$tmp"
+    [[ -s "$out" ]] && { log "  BED12 already present"; return; }
+    local tmp_gp tmp_bed
+    tmp_gp=$(mktemp "${out}.genepred.XXXXXX")
+    tmp_bed=$(mktemp "${out}.part.XXXXXX")
+    gtfToGenePred -genePredExt "$gtf" "$tmp_gp"
+    genePredToBed "$tmp_gp" "$tmp_bed"
+    [[ -s "$tmp_bed" ]] || die "Could not derive BED12 from $gtf"
+    mv -f -- "$tmp_bed" "$out"
+    rm -f -- "$tmp_gp"
     log "  BED12 written: $out"
 }
 
 make_tx2gene() {
     # Extract TXNAME<tab>GENEID from GTF transcript lines.
     # Works for GENCODE (transcript_id / gene_id) and Ensembl GTF.
-    local gtf="$1" out="$2"
-    [[ -f "$out" ]] && { log "  tx2gene already present"; return; }
-    python3 - "$gtf" "$out" <<'PY'
+    local gtf="$1" out="$2" part="${2}.part"
+    [[ -s "$out" ]] && { log "  tx2gene already present"; return; }
+    python3 - "$gtf" "$part" <<'PY'
 import re, sys
 gtf, out = sys.argv[1], sys.argv[2]
 pairs = {}
@@ -81,47 +91,85 @@ with open(gtf) as fh:
         tid = re.search(r'transcript_id "([^"]+)"', line)
         gid = re.search(r'gene_id "([^"]+)"', line)
         if tid and gid:
-            pairs[tid.group(1)] = gid.group(1)
+            transcript, gene = tid.group(1), gid.group(1)
+            tv = re.search(r'transcript_version "([^"]+)"', line)
+            gv = re.search(r'gene_version "([^"]+)"', line)
+            if tv and "." not in transcript:
+                transcript = f"{transcript}.{tv.group(1)}"
+            if gv and "." not in gene:
+                gene = f"{gene}.{gv.group(1)}"
+            previous = pairs.setdefault(transcript, gene)
+            if previous != gene:
+                raise SystemExit(f"Conflicting gene assignments for transcript {transcript}")
+if not pairs:
+    raise SystemExit(f"No transcript-to-gene pairs found in {gtf}")
 with open(out, 'w') as fh:
-    for t, g in pairs.items():
+    for t, g in sorted(pairs.items()):
         fh.write(f"{t}\t{g}\n")
 print(f"tx2gene: {len(pairs)} transcripts", flush=True)
 PY
+    [[ -s "$part" ]] || die "Could not derive tx2gene from $gtf"
+    mv -f -- "$part" "$out"
     log "  tx2gene written: $out"
 }
 
 build_star_index() {
     local fa="$1" gtf="$2" idx="$3" overhang="${4:-149}"
-    if [[ -f "$idx/SA" ]]; then log "  STAR index already built"; return; fi
-    mkdir -p "$idx"
+    if [[ -s "$idx/SA" && -s "$idx/SAindex" && -s "$idx/Genome" ]]; then
+        log "  STAR index already built"
+        return
+    fi
     log "  building STAR index (genome length matters — uses --genomeSAindexNbases 14 for small genomes)"
-    STAR --runMode genomeGenerate \
-         --genomeDir "$idx" \
-         --genomeFastaFiles "$fa" \
-         --sjdbGTFfile "$gtf" \
-         --sjdbOverhang "$overhang" \
-         --runThreadN "$THREADS" \
-         --genomeSAindexNbases 14
+    (
+        set -e
+        local parent tmp
+        parent=$(dirname "$idx")
+        mkdir -p "$parent"
+        tmp=$(mktemp -d "${parent}/.star-index.XXXXXX")
+        trap 'rm -rf -- "$tmp"' EXIT
+        STAR --runMode genomeGenerate \
+             --genomeDir "$tmp" \
+             --genomeFastaFiles "$fa" \
+             --sjdbGTFfile "$gtf" \
+             --sjdbOverhang "$overhang" \
+             --runThreadN "$THREADS" \
+             --genomeSAindexNbases 14
+        [[ -s "$tmp/SA" ]] || die "STAR did not create a complete index"
+        rm -rf -- "$idx"
+        mv -- "$tmp" "$idx"
+        trap - EXIT
+    )
     log "  STAR index done: $idx"
 }
 
 build_salmon_index() {
-    local tx="$1" genome="$2" idx="$3"
-    if [[ -d "$idx" && -f "$idx/info.json" ]]; then log "  Salmon index already built"; return; fi
-    local decoy_list
-    decoy_list=$(mktemp /tmp/salmon_decoy_XXXXXX.txt)
-    grep '^>' "$genome" | cut -d' ' -f1 | tr -d '>' > "$decoy_list"
-    local gentrome
-    gentrome=$(mktemp /tmp/gentrome_XXXXXX.fa)
-    cat "$tx" "$genome" > "$gentrome"
-    mkdir -p "$idx"
+    local tx="$1" genome="$2" idx="$3" flavor="${4:-ensembl}"
+    if [[ -d "$idx" && -s "$idx/info.json" ]]; then log "  Salmon index already built"; return; fi
     log "  building Salmon decoy-aware index"
-    salmon index \
-        --transcripts "$gentrome" \
-        --decoys "$decoy_list" \
-        --index "$idx" \
-        --threads "$THREADS"
-    rm -f "$decoy_list" "$gentrome"
+    (
+        set -e
+        local parent tmp decoy_list gentrome
+        local -a flavor_args=()
+        parent=$(dirname "$idx")
+        mkdir -p "$parent"
+        tmp=$(mktemp -d "${parent}/.salmon-index.XXXXXX")
+        trap 'rm -rf -- "$tmp"' EXIT
+        decoy_list="$tmp/decoys.txt"
+        gentrome="$tmp/gentrome.fa"
+        grep '^>' "$genome" | cut -d' ' -f1 | tr -d '>' > "$decoy_list"
+        [[ -s "$decoy_list" ]] || die "No genome decoys could be read from $genome"
+        cat "$tx" "$genome" > "$gentrome"
+        [[ "$flavor" == "gencode" ]] && flavor_args+=(--gencode)
+        salmon index \
+            --transcripts "$gentrome" \
+            --decoys "$decoy_list" \
+            --index "$tmp/index" \
+            --threads "$THREADS" \
+            "${flavor_args[@]}"
+        [[ -s "$tmp/index/info.json" ]] || die "Salmon did not create a complete index"
+        rm -rf -- "$idx"
+        mv -- "$tmp/index" "$idx"
+    )
     log "  Salmon index done: $idx"
 }
 
@@ -166,7 +214,7 @@ download_human() {
                       "${d}/star_index"
     build_salmon_index "${d}/gencode.v46.transcripts.fa" \
                        "${d}/GRCh38.primary_assembly.genome.fa" \
-                       "${d}/salmon_index"
+                       "${d}/salmon_index" gencode
     log "=== HUMAN done ==="
 }
 
@@ -197,23 +245,28 @@ download_mouse() {
                     "${d}/tx2gene_mouse.tsv"
 
     # mm39 housekeeping BED — liftover from mm10 RSeQC set using UCSC chain
-    if [[ ! -f "${d}/mm39_HouseKeepingGenes.bed" ]]; then
-        if command -v liftOver >/dev/null 2>&1; then
-            log "  lifting mm10 housekeeping BED → mm39 via UCSC liftOver"
-            dl "https://sourceforge.net/projects/rseqc/files/BED/Mouse_Mus_musculus/mm10_HouseKeepingGenes.bed.gz/download" \
-               "${d}/mm10_HouseKeepingGenes.bed.gz"
-            decompress_if_gz "${d}/mm10_HouseKeepingGenes.bed.gz" "${d}/mm10_HouseKeepingGenes.bed"
-            dl "https://hgdownload.soe.ucsc.edu/goldenPath/mm10/liftOver/mm10ToMm39.over.chain.gz" \
-               "${d}/mm10ToMm39.over.chain.gz"
-            gunzip -kf "${d}/mm10ToMm39.over.chain.gz"
-            liftOver "${d}/mm10_HouseKeepingGenes.bed" \
-                     "${d}/mm10ToMm39.over.chain" \
-                     "${d}/mm39_HouseKeepingGenes.bed" \
-                     "${d}/mm39_HouseKeepingGenes.unmapped.bed"
-        else
-            log "  liftOver not found; using BED12 as housekeeping BED fallback for mm39"
-            cp "${d}/gencode.vM34.annotation.bed12" "${d}/mm39_HouseKeepingGenes.bed"
+    if [[ ! -s "${d}/mm39_HouseKeepingGenes.bed" || \
+          ! -f "${d}/mm39_HouseKeepingGenes.bed.complete" ]]; then
+        local mapped_part unmapped_part
+        log "  lifting mm10 housekeeping BED → mm39 via UCSC liftOver"
+        dl "https://sourceforge.net/projects/rseqc/files/BED/Mouse_Mus_musculus/mm10_HouseKeepingGenes.bed.gz/download" \
+           "${d}/mm10_HouseKeepingGenes.bed.gz"
+        decompress_if_gz "${d}/mm10_HouseKeepingGenes.bed.gz" "${d}/mm10_HouseKeepingGenes.bed"
+        dl "https://hgdownload.soe.ucsc.edu/goldenPath/mm10/liftOver/mm10ToMm39.over.chain.gz" \
+           "${d}/mm10ToMm39.over.chain.gz"
+        decompress_if_gz "${d}/mm10ToMm39.over.chain.gz" "${d}/mm10ToMm39.over.chain"
+        mapped_part=$(mktemp "${d}/mm39_HouseKeepingGenes.bed.part.XXXXXX")
+        unmapped_part=$(mktemp "${d}/mm39_HouseKeepingGenes.unmapped.bed.part.XXXXXX")
+        if ! liftOver "${d}/mm10_HouseKeepingGenes.bed" \
+                      "${d}/mm10ToMm39.over.chain" \
+                      "$mapped_part" "$unmapped_part"; then
+            rm -f -- "$mapped_part" "$unmapped_part"
+            die "UCSC liftOver failed while creating the mm39 housekeeping BED"
         fi
+        [[ -s "$mapped_part" ]] || die "UCSC liftOver produced an empty mm39 housekeeping BED"
+        mv -f -- "$mapped_part" "${d}/mm39_HouseKeepingGenes.bed"
+        mv -f -- "$unmapped_part" "${d}/mm39_HouseKeepingGenes.unmapped.bed"
+        touch "${d}/mm39_HouseKeepingGenes.bed.complete"
     fi
 
     build_star_index  "${d}/GRCm39.primary_assembly.genome.fa" \
@@ -221,7 +274,7 @@ download_mouse() {
                       "${d}/star_index"
     build_salmon_index "${d}/gencode.vM34.transcripts.fa" \
                        "${d}/GRCm39.primary_assembly.genome.fa" \
-                       "${d}/salmon_index"
+                       "${d}/salmon_index" gencode
     log "=== MOUSE done ==="
 }
 
@@ -230,7 +283,9 @@ download_rat() {
     mkdir -p "$d"
     log "=== RAT (mRatBN7.2 / Ensembl 112) ==="
 
-    dl "https://ftp.ensembl.org/pub/release-112/fasta/rattus_norvegicus/dna/Rattus_norvegicus.mRatBN7.2.dna.primary_assembly.fa.gz" \
+    # NB: rat at Ensembl 112 has no combined primary_assembly FASTA (only per-chr);
+    # use dna.toplevel (whole assembly) instead.
+    dl "https://ftp.ensembl.org/pub/release-112/fasta/rattus_norvegicus/dna/Rattus_norvegicus.mRatBN7.2.dna.toplevel.fa.gz" \
        "${d}/mRatBN7.2.fa.gz"
     decompress_if_gz "${d}/mRatBN7.2.fa.gz" "${d}/mRatBN7.2.fa"
 

@@ -25,65 +25,107 @@
     }
   )
   if (is.null(conv) || nrow(conv) == 0) return(NULL)
+  conv$INPUT <- conv[[from_type]]
   conv
 }
 
-run_go <- function(gene_ids, species_cfg, ont = "BP",
+.mapping_summary <- function(path, input_ids, mapped, universe_ids = NULL, universe_mapped = NULL) {
+  summary <- data.frame(
+    input_ids = length(.normalise_ids(input_ids, strip_version = FALSE)),
+    mapped_input_ids = if (is.null(mapped)) 0L else length(unique(mapped$INPUT)),
+    universe_ids = if (is.null(universe_ids)) NA_integer_ else
+      length(.normalise_ids(universe_ids, strip_version = FALSE)),
+    mapped_universe_ids = if (is.null(universe_mapped)) NA_integer_ else
+      length(unique(universe_mapped$INPUT))
+  )
+  write.csv(summary, path, row.names = FALSE)
+}
+
+run_go <- function(gene_ids, universe_ids, species_cfg, ont = "BP",
                    from_type = "ENSEMBL", strip_version = TRUE,
-                   p = 0.05, q = 0.2, out_prefix = "GO") {
+                   p = 0.05, q = 0.2, show_n = 20, out_prefix = "GO") {
   if (length(gene_ids) == 0) return(NULL)
   conv <- .map_to_entrez(gene_ids, species_cfg, from_type = from_type, strip_version = strip_version)
-  if (is.null(conv) || nrow(conv) == 0) return(NULL)
+  universe <- .map_to_entrez(universe_ids, species_cfg, from_type = from_type,
+                             strip_version = strip_version)
+  .mapping_summary(paste0(out_prefix, "_GO_", ont, "_mapping.csv"),
+                   gene_ids, conv, universe_ids, universe)
+  if (is.null(conv) || nrow(conv) == 0 || is.null(universe) || nrow(universe) == 0) return(NULL)
   ego <- enrichGO(gene = unique(conv$ENTREZID), OrgDb = species_cfg$orgdb,
+                  universe = unique(universe$ENTREZID),
                   ont = ont, pAdjustMethod = "BH",
                   pvalueCutoff = p, qvalueCutoff = q, readable = TRUE)
-  if (is.null(ego) || nrow(ego@result) == 0) return(NULL)
-  write.csv(as.data.frame(ego), paste0(out_prefix, "_GO_", ont, ".csv"), row.names = FALSE)
-  p_dot <- dotplot(ego, showCategory = 20,
-                   title = paste0("GO ", ont, " — ", basename(out_prefix))) +
-    scale_y_discrete(labels = function(x)
-      sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
-  ggsave(paste0(out_prefix, "_GO_", ont, "_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  # @result holds ALL tested terms; dotplot only renders significant ones.
+  # Guard on the significant count (what as.data.frame returns) so an empty
+  # plot doesn't crash ggplot's expand_limits ("replacement has length zero").
+  ego_df <- as.data.frame(ego)
+  if (is.null(ego) || nrow(ego_df) == 0) return(NULL)
+  write.csv(ego_df, paste0(out_prefix, "_GO_", ont, ".csv"), row.names = FALSE)
+  # Rendering is best-effort: the CSV (above) is the primary output. Some
+  # enrichplot/ggplot2 combinations error in scale expansion on degenerate axes
+  # ("replacement has length zero"); never let a plot failure lose the results.
+  tryCatch({
+    p_dot <- dotplot(ego, showCategory = show_n,
+                     title = paste0("GO ", ont, " — ", basename(out_prefix))) +
+      scale_y_discrete(labels = function(x)
+        sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
+    ggsave(paste0(out_prefix, "_GO_", ont, "_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  }, error = function(e)
+    message("GO ", ont, " dotplot for ", out_prefix, " skipped: ", conditionMessage(e)))
   ego
 }
 
-run_kegg <- function(gene_ids, species_cfg,
+run_kegg <- function(gene_ids, universe_ids, species_cfg,
                      from_type = "ENSEMBL", strip_version = TRUE,
-                     p = 0.05, q = 0.2, out_prefix = "KEGG") {
+                     p = 0.05, q = 0.2, show_n = 20, out_prefix = "KEGG") {
   if (length(gene_ids) == 0) return(NULL)
   conv <- .map_to_entrez(gene_ids, species_cfg, from_type = from_type, strip_version = strip_version)
-  if (is.null(conv) || nrow(conv) == 0) return(NULL)
+  universe <- .map_to_entrez(universe_ids, species_cfg, from_type = from_type,
+                             strip_version = strip_version)
+  .mapping_summary(paste0(out_prefix, "_KEGG_mapping.csv"),
+                   gene_ids, conv, universe_ids, universe)
+  if (is.null(conv) || nrow(conv) == 0 || is.null(universe) || nrow(universe) == 0) return(NULL)
   kk <- enrichKEGG(gene = unique(conv$ENTREZID), organism = species_cfg$kegg_org,
+                   universe = unique(universe$ENTREZID),
                    pvalueCutoff = p, qvalueCutoff = q, pAdjustMethod = "BH")
-  if (is.null(kk) || nrow(kk@result) == 0) return(NULL)
-  write.csv(as.data.frame(kk), paste0(out_prefix, "_KEGG.csv"), row.names = FALSE)
-  p_dot <- dotplot(kk, showCategory = 20,
-                   title = paste0("KEGG — ", basename(out_prefix))) +
-    scale_y_discrete(labels = function(x)
-      sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
-  ggsave(paste0(out_prefix, "_KEGG_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  # Guard on the significant count (see run_go) to avoid an empty dotplot crash.
+  kk_df <- as.data.frame(kk)
+  if (is.null(kk) || nrow(kk_df) == 0) return(NULL)
+  write.csv(kk_df, paste0(out_prefix, "_KEGG.csv"), row.names = FALSE)
+  # Best-effort rendering (see run_go) — keep the CSV even if the plot fails.
+  tryCatch({
+    p_dot <- dotplot(kk, showCategory = show_n,
+                     title = paste0("KEGG — ", basename(out_prefix))) +
+      scale_y_discrete(labels = function(x)
+        sapply(strwrap(x, width = 50, simplify = FALSE), paste, collapse = "\n"))
+    ggsave(paste0(out_prefix, "_KEGG_dotplot.png"), p_dot, width = 14, height = 9, dpi = 200)
+  }, error = function(e)
+    message("KEGG dotplot for ", out_prefix, " skipped: ", conditionMessage(e)))
   kk
 }
 
 run_gsea <- function(res, species_cfg,
                      from_type = "ENSEMBL", strip_version = TRUE,
-                     p = 0.05, out_prefix = "GSEA") {
-  # Preranked GSEA on shrunken LFC, GO BP and KEGG.
-  res2 <- res[!is.na(res$log2FoldChange), ]
-  ranks <- res2$log2FoldChange
-  input_ids <- rownames(res2)
-  norm_ids <- .normalise_ids(input_ids, from_type = from_type, strip_version = strip_version)
-  names(ranks) <- norm_ids
+                     p = 0.05, rank_column = "stat", out_prefix = "GSEA") {
+  if (!rank_column %in% colnames(res))
+    stop("GSEA rank column is absent from DESeq2 results: ", rank_column)
+  keep <- is.finite(res[[rank_column]])
+  rank_df <- data.frame(INPUT = rownames(res)[keep], SCORE = res[[rank_column]][keep])
+  if (toupper(from_type) == "ENSEMBL" && isTRUE(strip_version))
+    rank_df$INPUT <- sub("\\..*$", "", rank_df$INPUT)
+  rank_df <- rank_df[order(-abs(rank_df$SCORE), rank_df$INPUT), ]
+  rank_df <- rank_df[!duplicated(rank_df$INPUT), ]
 
-  conv <- .map_to_entrez(names(ranks), species_cfg, from_type = from_type, strip_version = FALSE)
+  conv <- .map_to_entrez(rank_df$INPUT, species_cfg,
+                         from_type = from_type, strip_version = FALSE)
+  .mapping_summary(paste0(out_prefix, "_GSEA_mapping.csv"), rank_df$INPUT, conv)
   if (is.null(conv) || nrow(conv) == 0) return(NULL)
 
-  key_col <- if (toupper(from_type) == "ENTREZID") "ENTREZID" else toupper(from_type)
-  if (!key_col %in% colnames(conv)) {
-    key_col <- colnames(conv)[1]
-  }
-  rk <- ranks[conv[[key_col]]]
-  names(rk) <- conv$ENTREZID
+  mapped <- merge(conv[, c("INPUT", "ENTREZID")], rank_df, by = "INPUT")
+  mapped <- mapped[order(-abs(mapped$SCORE), mapped$ENTREZID), ]
+  mapped <- mapped[!duplicated(mapped$ENTREZID), ]
+  rk <- mapped$SCORE
+  names(rk) <- mapped$ENTREZID
   rk <- sort(na.omit(rk), decreasing = TRUE)
   rk <- rk[!duplicated(names(rk))]
   if (length(rk) < 50) return(NULL)
